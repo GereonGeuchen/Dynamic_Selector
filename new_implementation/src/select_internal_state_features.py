@@ -20,11 +20,12 @@ from __future__ import annotations
 
 import argparse
 from pathlib import Path
+import numpy as np
 
 import pandas as pd
 from sklearn.ensemble import RandomForestClassifier
 from tsfresh import extract_features
-from tsfresh.utilities.dataframe_functions import impute
+from internal_state_imputation import fit_imputation, apply_imputation
 
 
 # The ten state channels described in the experiment: step size, summaries of
@@ -62,7 +63,7 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--threshold", type=float, default=2e-3,
                         help="Keep Random-Forest importances strictly above this value.")
-    parser.add_argument("--n-jobs", type=int, default=-1)
+    parser.add_argument("--n-jobs", type=int, default=1)
     parser.add_argument("--random-state", type=int, default=42)
     parser.add_argument(
         "--selection-iids",
@@ -134,34 +135,34 @@ def main() -> None:
         column_sort="evaluations",
         n_jobs=args.n_jobs,
     )
-    impute(features)
+    invalid = ~np.isfinite(features)
+    print(f"Values needing imputation: {invalid.sum().sum()}")
+    print(f"Features affected: {invalid.any(axis=0).sum()}")
+
     metadata = metadata.loc[features.index]
+    selection_mask = metadata["iid"].isin(args.selection_iids)
+    if not selection_mask.any():
+        raise ValueError("None of the requested selection IIDs are present")
+    stats_path = output_dir / "imputation" / f"imputation{output_suffix}.csv"
+    if args.selected_features_file:
+        source_stats = args.selected_features_file.parent.parent / "imputation" / f"imputation{output_suffix}.csv"
+        statistics = pd.read_csv(source_stats, index_col="feature")
+    else:
+        statistics = fit_imputation(features.loc[selection_mask])
+    stats_path.parent.mkdir(parents=True, exist_ok=True)
+    statistics.to_csv(stats_path)
+    features = apply_imputation(features, statistics)
 
     if args.selected_features_file:
         selected_names = pd.read_csv(args.selected_features_file)["feature"]
         missing_features = selected_names[~selected_names.isin(features.columns)]
         if not missing_features.empty:
-            raise ValueError(
-                f"{args.selected_features_file} contains {len(missing_features)} features "
-                f"not produced by tsfresh; examples: {missing_features.iloc[:5].tolist()}"
-            )
+            raise ValueError(f"Selected features not produced: {missing_features.iloc[:5].tolist()}")
         importances = pd.Series(index=selected_names, dtype=float, name="importance")
     else:
-        selection_mask = metadata["iid"].isin(args.selection_iids)
-        if not selection_mask.any():
-            raise ValueError(
-                "None of the requested --selection-iids are present in the input: "
-                + ", ".join(map(str, args.selection_iids))
-            )
-        classifier = RandomForestClassifier(
-            n_jobs=args.n_jobs,
-            class_weight="balanced",
-            max_depth=5,
-            random_state=args.random_state,
-        )
+        classifier = RandomForestClassifier(n_jobs=args.n_jobs, class_weight="balanced", max_depth=5, random_state=args.random_state)
         classifier.fit(features.loc[selection_mask], metadata.loc[selection_mask, "fid"])
-        importances = pd.Series(classifier.feature_importances_, index=features.columns, name="importance")
-        importances = importances.sort_values(ascending=False)
+        importances = pd.Series(classifier.feature_importances_, index=features.columns, name="importance").sort_values(ascending=False)
         selected_names = importances.index[importances > args.threshold]
 
     importances_dir = output_dir / "feature_importances"
@@ -169,30 +170,14 @@ def main() -> None:
     feature_matrices_dir = output_dir / "feature_matrices"
     for directory in (importances_dir, selected_features_dir, feature_matrices_dir):
         directory.mkdir(parents=True, exist_ok=True)
-
     if not args.selected_features_file:
-        importances.rename_axis("feature").reset_index().to_csv(
-            importances_dir / f"feature_importances{output_suffix}.csv", index=False
-        )
-    pd.DataFrame({"feature": selected_names, "importance": importances.reindex(selected_names).to_numpy()}).to_csv(
-        selected_features_dir / f"selected_features{output_suffix}.csv", index=False
-    )
+        importances.rename_axis("feature").reset_index().to_csv(importances_dir / f"feature_importances{output_suffix}.csv", index=False)
+    pd.DataFrame({"feature": selected_names, "importance": importances.reindex(selected_names).to_numpy()}).to_csv(selected_features_dir / f"selected_features{output_suffix}.csv", index=False)
     selected = features.loc[:, selected_names].copy()
-    selected.insert(0, "rep", metadata["rep"].to_numpy())
-    selected.insert(0, "iid", metadata["iid"].to_numpy())
-    selected.insert(0, "fid", metadata["fid"].to_numpy())
-    selected.to_csv(
-        feature_matrices_dir / f"selected_feature_matrix{output_suffix}.csv", index=False
-    )
-
-    print(f"Runs: {len(features)}; channels: {len(args.channels)}; tsfresh features: {features.shape[1]}")
-    if args.selected_features_file:
-        print(f"Reused {len(selected_names)} features from {args.selected_features_file}")
-    else:
-        print(f"Feature selection trained on IIDs: {sorted(metadata.loc[selection_mask, 'iid'].unique())}")
-        print(f"Selected {len(selected_names)} features with importance > {args.threshold:g}")
-    print(f"Wrote results to {output_dir}")
-
+    for column in reversed(IDENTIFIER_COLUMNS):
+        selected.insert(0, column, metadata[column].to_numpy())
+    selected.to_csv(feature_matrices_dir / f"selected_feature_matrix{output_suffix}.csv", index=False)
+    print(f"Selected {len(selected_names)} features; wrote results to {output_dir}")
 
 if __name__ == "__main__":
     main()

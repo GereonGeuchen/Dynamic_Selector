@@ -41,13 +41,15 @@ def result_directory_name(dim: int, ma: bool, models_default: bool) -> str:
     return directory
 
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
+# This module lives in ``src/performance_analysis``.
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 RESULTS_DIR = PROJECT_ROOT / "results" / result_directory_name(DIM, MA, models_default)
 PLOT_DIR = PROJECT_ROOT / "plots"
 STATIC_BUDGET = 150
 OUTPUT_FILENAME = "function_wise_lookahead_boxplots_600_static.pdf"
 PLOT_COLUMNS = 4
 KEY_COLUMNS = ["fid", "iid", "rep"]
+INTERPOLATION_KEY_COLUMNS = ["fid_a", "fid_b", "alpha", "iid", "rep"]
 TAB20_COLOURS = [
     "#1F77B4", "#AEC7E8", "#FF7F0E", "#FFBB78", "#2CA02C", "#98DF8A",
     "#D62728", "#FF9896", "#9467BD", "#C5B0D5", "#8C564B", "#C49C94",
@@ -57,7 +59,9 @@ TAB20_COLOURS = [
 
 
 def lookahead_result_paths(metric_dir: Path) -> list[tuple[int, Path]]:
-    """Return available result CSVs ordered by their lookahead count."""
+    """Return available result CSVs, excluding paths containing ``old_is``."""
+    if "old_is" in str(metric_dir):
+        return []
     paths = []
     for directory in metric_dir.glob("lookahead_*"):
         try:
@@ -65,9 +69,45 @@ def lookahead_result_paths(metric_dir: Path) -> list[tuple[int, Path]]:
         except ValueError:
             continue
         result_path = directory / "selector_results.csv"
-        if result_path.is_file():
+        if "old_is" not in str(result_path) and result_path.is_file():
             paths.append((count, result_path))
     return sorted(paths)
+
+
+def static_result_path(metric_dir: Path, metric: str) -> Path:
+    """Return the matching standalone static-selector result file.
+
+    Selector results are stored as ``<dimension>/<metric>/<feature-study>``;
+    static-selector results use ``<dimension>/static/<metric>/<feature-study>``.
+    This preserves the feature study when plotting every discovered result
+    directory, including interpolation datasets.
+    """
+    try:
+        metric_index = metric_dir.parts.index(metric)
+    except ValueError as error:
+        raise ValueError(f"Cannot identify metric '{metric}' in {metric_dir}") from error
+
+    dimension_root = Path(*metric_dir.parts[:metric_index])
+    feature_parts = metric_dir.parts[metric_index + 1:]
+    return dimension_root / "static" / metric / Path(*feature_parts) / "selector_results.csv"
+
+
+def result_key_columns(columns: pd.Index | list[str]) -> list[str]:
+    """Return the run identity used by standard or interpolated results."""
+    return (
+        INTERPOLATION_KEY_COLUMNS
+        if set(INTERPOLATION_KEY_COLUMNS).issubset(columns)
+        else KEY_COLUMNS
+    )
+
+
+def interpolation_group_labels(results: pd.DataFrame) -> pd.Series:
+    """Return the established x-axis label for each interpolation specification."""
+    return (
+        results["fid_a"].astype(int).astype(str)
+        + "-" + results["fid_b"].astype(int).astype(str)
+        + " (alpha=" + results["alpha"].map(lambda value: f"{value:g}") + ")"
+    )
 
 
 def load_plot_data(
@@ -86,11 +126,29 @@ def load_plot_data(
 
     achieved_column = f"achieved_{metric}"
     vbs_column = f"vbs_{metric}"
-    static_column = f"static_B{STATIC_BUDGET}"
+    result_columns = pd.read_csv(result_paths[0][1], nrows=0).columns
+    key_columns = result_key_columns(result_columns)
+    static_path = static_result_path(metric_dir, metric)
+    if not static_path.is_file():
+        raise FileNotFoundError(f"Missing static-selector results: {static_path}")
+
+    static_results = pd.read_csv(static_path)
+    static_required_columns = [*key_columns, "budget", achieved_column]
+    static_missing = [column for column in static_required_columns if column not in static_results.columns]
+    if static_missing:
+        raise ValueError(
+            f"{static_path} is missing required columns: {', '.join(static_missing)}"
+        )
+    static_baseline = static_results.loc[
+        static_results["budget"] == STATIC_BUDGET,
+        [*key_columns, achieved_column],
+    ].rename(columns={achieved_column: f"Static B{STATIC_BUDGET}"})
+    if static_baseline.empty:
+        raise ValueError(f"{static_path} has no results for budget {STATIC_BUDGET}")
 
     selector_frames = []
     baseline = None
-    required_columns = [*KEY_COLUMNS, achieved_column, vbs_column, static_column, "no_switch"]
+    required_columns = [*key_columns, achieved_column, vbs_column, "no_switch"]
 
     for lookahead_count, result_path in result_paths:
         results = pd.read_csv(result_path)
@@ -100,43 +158,61 @@ def load_plot_data(
 
         label = f"Lookahead {lookahead_count}"
         selector_frames.append(
-            results.loc[:, [*KEY_COLUMNS, achieved_column]].rename(columns={achieved_column: label})
+            results.loc[:, [*key_columns, achieved_column]].rename(columns={achieved_column: label})
         )
         if baseline is None:
-            baseline = results.loc[:, [*KEY_COLUMNS, vbs_column, static_column]].rename(
-                columns={vbs_column: "VBS", static_column: f"Static B{STATIC_BUDGET}"}
+            baseline = results.loc[:, [*key_columns, vbs_column]].rename(
+                columns={vbs_column: "VBS"}
             )
             baseline["Non-elitist"] = results["no_switch"]
 
     assert baseline is not None
-    plot_data = baseline
+    plot_data = baseline.merge(
+        static_baseline, on=key_columns, how="inner", validate="one_to_one"
+    )
     lookahead_labels = []
     for selector_frame in selector_frames:
         label = selector_frame.columns[-1]
         lookahead_labels.append(label)
-        plot_data = plot_data.merge(selector_frame, on=KEY_COLUMNS, how="inner", validate="one_to_one")
+        plot_data = plot_data.merge(selector_frame, on=key_columns, how="inner", validate="one_to_one")
 
     plot_data.to_csv(metric_dir / "selector_results_merged.csv", index=False)
 
     return plot_data, ["VBS", *lookahead_labels, f"Static B{STATIC_BUDGET}", "Non-elitist"]
 
 
-def plot_all_selector_boxplots() -> None:
+def plot_all_selector_boxplots(
+    *, include_interpolation: bool = False, include_standard: bool = True,
+) -> None:
     """Plot every selector-result combination, mirroring ``results`` in ``plots``.
 
     A combination is any directory containing
     ``lookahead_*/selector_results.csv``. This includes dimension, metric,
     and optional feature directories without maintaining a hard-coded list.
+    Interpolation datasets are skipped by default. Set ``include_standard`` to
+    False to generate only interpolation plots.
     """
     results_root = PROJECT_ROOT / "results"
     metric_directories = sorted({path.parent.parent for path in results_root.glob(
         "**/lookahead_*/selector_results.csv"
-    )})
+    ) if "old_is" not in str(path)})
     if not metric_directories:
         raise FileNotFoundError(f"No selector results found below {results_root}")
 
     for metric_directory in metric_directories:
         relative_directory = metric_directory.relative_to(results_root)
+        if not include_interpolation and any(
+            "_interpolation" in part for part in relative_directory.parts
+        ):
+            # print(f"Skipping interpolation result directory: {metric_directory}", flush=True)
+            continue
+        if not include_standard and not any(
+            "_interpolation" in part for part in relative_directory.parts
+        ):
+            continue
+        if any(part.startswith("old_") for part in relative_directory.parts):
+            # print(f"Skipping archived result directory: {metric_directory}", flush=True)
+            continue
         metric_candidates = [part for part in relative_directory.parts if part in {"auc", "regret"}]
         dimension_candidates = [
             int(match.group(1))
@@ -144,21 +220,30 @@ def plot_all_selector_boxplots() -> None:
             if (match := re.fullmatch(r"dim_(\d+)(?:_.*)?", part)) is not None
         ]
         if len(metric_candidates) != 1 or len(dimension_candidates) != 1:
-            print(f"Skipping unrecognised result directory: {metric_directory}", flush=True)
+            # print(f"Skipping unrecognised result directory: {metric_directory}", flush=True)
             continue
 
         metric = metric_candidates[0]
         dim = dimension_candidates[0]
         results, value_columns = load_plot_data(metric, metric_directory=metric_directory)
-        output_path = plot_function_wise_boxplots(
-            results,
-            value_columns,
-            metric,
-            lookahead_counts=LOOKAHEAD_COUNTS,
-            dim=dim,
-            output_directory=PLOT_DIR / relative_directory / "log_scale_boxplots",
-        )
-        print(f"Saved {output_path}", flush=True)
+        output_directory = PLOT_DIR / relative_directory / "log_scale_boxplots"
+        if set(INTERPOLATION_KEY_COLUMNS).issubset(results.columns):
+            output_paths = plot_interpolation_boxplots(
+                results, value_columns, metric, lookahead_counts=LOOKAHEAD_COUNTS,
+                dim=dim, output_directory=output_directory,
+            )
+            for output_path in output_paths:
+                print(f"Saved {output_path}", flush=True)
+        else:
+            output_path = plot_function_wise_boxplots(
+                results,
+                value_columns,
+                metric,
+                lookahead_counts=LOOKAHEAD_COUNTS,
+                dim=dim,
+                output_directory=output_directory,
+            )
+            print(f"Saved {output_path}", flush=True)
 
 
 def save_figure_as_pdf(figure: go.Figure, output_path: Path) -> None:
@@ -301,6 +386,87 @@ def plot_function_wise_boxplots(
     output_path = output_directory / output_filename
     save_figure_as_pdf(figure, output_path)
     return output_path
+
+
+def plot_interpolation_boxplots(
+    results: pd.DataFrame, value_columns: list[str], metric: str, *, dim: int,
+    output_directory: Path, lookahead_counts: list[int] | None = None,
+    output_stem: str | None = None,
+) -> list[Path]:
+    """Save interpolation box plots in pages of two function pairs and five alphas."""
+    specifications = sorted(
+        results[["fid_a", "fid_b", "alpha"]].drop_duplicates().itertuples(index=False, name=None)
+    )
+    if not specifications:
+        raise ValueError("The interpolation result files do not contain any specifications.")
+    if lookahead_counts is not None:
+        value_columns = [
+            "VBS", *(f"Lookahead {count}" for count in dict.fromkeys(lookahead_counts)),
+            f"Static B{STATIC_BUDGET}", "Non-elitist",
+        ]
+    missing_columns = [column for column in value_columns if column not in results.columns]
+    if missing_columns:
+        raise ValueError(f"Requested plot columns not present in results: {missing_columns}")
+
+    output_directory.mkdir(parents=True, exist_ok=True)
+    colours = [TAB20_COLOURS[index % len(TAB20_COLOURS)] for index in range(len(value_columns))]
+    page_size = 10  # Two function pairs, each evaluated at five alpha values.
+    page_paths = []
+    counts = "all" if lookahead_counts is None else ",".join(map(str, lookahead_counts))
+    output_stem = output_stem or f"function_wise_boxplots_{metric}_{counts}"
+    for page_index, start in enumerate(range(0, len(specifications), page_size), start=1):
+        page_specs = specifications[start:start + page_size]
+        rows = ceil(len(page_specs) / 2)
+        titles = [
+            f"Function f{fid_a}-{fid_b} (alpha={alpha:g}) (dim={dim})"
+            for fid_a, fid_b, alpha in page_specs
+        ]
+        titles.extend([""] * (rows * 2 - len(titles)))
+        figure = make_subplots(
+            rows=rows, cols=2, subplot_titles=titles,
+            vertical_spacing=0.06, horizontal_spacing=0.07,
+        )
+        for index, (fid_a, fid_b, alpha) in enumerate(page_specs):
+            row, column = divmod(index, 2)
+            function_results = results.loc[
+                (results["fid_a"] == fid_a)
+                & (results["fid_b"] == fid_b)
+                & (results["alpha"] == alpha),
+                value_columns,
+            ]
+            for value_column, colour in zip(value_columns, colours):
+                figure.add_trace(
+                    go.Box(
+                        y=function_results[value_column], name=value_column,
+                        marker_color=colour, line={"color": "#333333", "width": 1},
+                        fillcolor=colour, opacity=0.85, boxpoints=False, showlegend=False,
+                        hovertemplate=(
+                            f"{value_column}<br>{metric.upper()}: %{{y}}"
+                            f"<extra>f{fid_a}-{fid_b}, alpha={alpha:g}</extra>"
+                        ),
+                    ), row=row + 1, col=column + 1,
+                )
+            figure.update_xaxes(
+                categoryorder="array", categoryarray=value_columns, tickangle=35,
+                tickfont={"size": 8}, showline=True, linewidth=1, linecolor="#808080",
+                ticks="", showgrid=False, zeroline=False, row=row + 1, col=column + 1,
+            )
+            figure.update_yaxes(
+                title_text=metric.upper(), title_font={"size": 13}, tickfont={"size": 10},
+                type="log", showline=True, linewidth=1, linecolor="#808080", ticks="",
+                showgrid=True, gridcolor="rgba(0, 0, 0, 0.25)", gridwidth=1,
+                zeroline=False, row=row + 1, col=column + 1,
+            )
+        figure.update_layout(
+            title=f"Achieved {metric.upper()} by interpolated BBOB function",
+            title_x=0.5, title_font={"size": 24}, font={"size": 12},
+            paper_bgcolor="white", plot_bgcolor="white", height=420 * rows, width=1650,
+            margin={"l": 80, "r": 50, "t": 110, "b": 50}, showlegend=False,
+        )
+        output_path = output_directory / f"{output_stem}_page_{page_index}.pdf"
+        save_figure_as_pdf(figure, output_path)
+        page_paths.append(output_path)
+    return page_paths
 
 
 def plot_run_wise_switching_regrets(
@@ -522,22 +688,31 @@ def plot_a2_distribution_and_switching(
     }
     output_paths = []
     for count in counts:
+        columns = pd.read_csv(available[count], nrows=0).columns
+        key_columns = result_key_columns(columns)
         results = pd.read_csv(
-            available[count], usecols=[*KEY_COLUMNS, "selected_algorithm", "switch_budget"]
+            available[count], usecols=[*key_columns, "selected_algorithm", "switch_budget"]
         )
         if iids is not None:
             results = results.loc[results["iid"].isin(iids)]
         if results.empty:
             raise ValueError(f"No selector runs for lookahead {count} and requested instances.")
-        if results.isna().any().any() or results.duplicated(KEY_COLUMNS).any():
+        if results.isna().any().any() or results.duplicated(key_columns).any():
             raise ValueError(f"Incomplete or duplicate selector runs for lookahead {count}.")
         unknown = set(results["selected_algorithm"]) - set(colours)
         if unknown:
             raise ValueError(f"Unknown selected algorithms: {sorted(unknown)}")
         results["switch_budget"] = pd.to_numeric(results["switch_budget"], errors="raise")
-        fids = sorted(results["fid"].unique())
-        frequencies = pd.crosstab(results["fid"], results["selected_algorithm"])
-        proportions = frequencies.div(frequencies.sum(axis=1), axis=0).reindex(fids)
+        interpolation = key_columns == INTERPOLATION_KEY_COLUMNS
+        results["plot_group"] = (
+            interpolation_group_labels(results) if interpolation else results["fid"]
+        )
+        groups = (
+            results.sort_values(["fid_a", "fid_b", "alpha"])["plot_group"].drop_duplicates().tolist()
+            if interpolation else sorted(results["plot_group"].unique())
+        )
+        frequencies = pd.crosstab(results["plot_group"], results["selected_algorithm"])
+        proportions = frequencies.div(frequencies.sum(axis=1), axis=0).reindex(groups)
         figure = make_subplots(
             rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.13,
             subplot_titles=["A2 algorithm distribution", "Recorded switching budget"],
@@ -546,54 +721,66 @@ def plot_a2_distribution_and_switching(
             if algorithm not in proportions.columns:
                 continue
             figure.add_trace(go.Bar(
-                x=fids, y=proportions[algorithm],
+                x=groups, y=proportions[algorithm],
                 name=display_names.get(algorithm, algorithm), marker_color=colour,
                 width=0.86,
-                hovertemplate="f%{x}<br>Proportion: %{y:.1%}<extra>%{fullData.name}</extra>",
+                hovertemplate="%{x}<br>Proportion: %{y:.1%}<extra>%{fullData.name}</extra>",
             ), row=1, col=1)
-        for fid in fids:
-            budgets = results.loc[results["fid"] == fid, "switch_budget"]
+        for group in groups:
+            budgets = results.loc[results["plot_group"] == group, "switch_budget"]
             figure.add_trace(go.Box(
-                x=[fid] * len(budgets), y=budgets, name=f"f{fid}",
+                x=[group] * len(budgets), y=budgets, name=str(group),
                 boxpoints=False, width=0.55, fillcolor="royalblue",
                 line={"color": "black", "width": 1.5}, showlegend=False,
             ), row=2, col=1)
         figure.update_xaxes(
-            tickmode="array", tickvals=fids, range=[min(fids) - 0.5, max(fids) + 0.5],
+            categoryorder="array", categoryarray=groups,
             showticklabels=True, showline=True, linecolor="black", zeroline=False,
         )
-        figure.update_xaxes(title_text="BBOB function", row=2, col=1)
+        figure.update_xaxes(
+            title_text="Interpolated BBOB function" if interpolation else "BBOB function",
+            tickangle=65 if interpolation else 0, row=2, col=1,
+        )
         figure.update_yaxes(title_text="Proportion", range=[0, 1], tickformat=".0%", row=1, col=1)
         figure.update_yaxes(title_text="Switching budget", rangemode="tozero", row=2, col=1)
         figure.update_layout(
             title=f"{metric.upper()} — {title_directory}, lookahead {count}",
-            barmode="stack", template="plotly_white", width=1200, height=800,
-            font={"size": 14}, margin={"l": 80, "r": 30, "t": 130, "b": 60},
+            barmode="stack", template="plotly_white", width=1800 if interpolation else 1200,
+            height=900 if interpolation else 800,
+            font={"size": 14}, margin={"l": 80, "r": 30, "t": 130, "b": 190 if interpolation else 60},
             legend={"orientation": "h", "x": 0.5, "xanchor": "center", "y": 1.14},
         )
         instance_suffix = "" if iids is None else "_iids_" + "-".join(map(str, sorted(set(iids))))
         output_directory.mkdir(parents=True, exist_ok=True)
         output_path = output_directory / f"a2_distribution_and_switching_lookahead_{count}{instance_suffix}.pdf"
-        figure.write_image(output_path, format="pdf", width=1200, height=800, scale=1)
+        figure.write_image(
+            output_path, format="pdf", width=1800 if interpolation else 1200,
+            height=900 if interpolation else 800, scale=1,
+        )
         output_paths.append(output_path)
     return output_paths
 
 
 def plot_all_a2_distributions_and_switching(
     lookahead_counts: list[int] | None = None,
+    *, include_interpolation: bool = False, include_standard: bool = True,
 ) -> list[Path]:
     """Plot A2 distributions and switching budgets for every result combination.
 
     Each directory below ``results`` containing
     ``lookahead_*/selector_results.csv`` is treated as one combination. The
     matching output is written below ``plots`` with the same relative
-    directory. By default all available lookahead values are plotted; pass
-    ``[0, 10, 20]`` to create only those three variants.
+    directory. Standard datasets are included by default; set
+    ``include_interpolation`` to include interpolated datasets, or set
+    ``include_standard=False`` to generate only interpolation plots. By
+    default all available lookahead values are plotted; pass ``[0, 10, 20]``
+    to create only those three variants.
     """
     results_root = PROJECT_ROOT / "results"
     metric_directories = sorted({
         path.parent.parent
         for path in results_root.glob("**/lookahead_*/selector_results.csv")
+        if "old_is" not in str(path)
     })
     if not metric_directories:
         raise FileNotFoundError(f"No selector results found below {results_root}")
@@ -601,6 +788,13 @@ def plot_all_a2_distributions_and_switching(
     output_paths = []
     for metric_directory in metric_directories:
         relative_directory = metric_directory.relative_to(results_root)
+        is_interpolation = any("_interpolation" in part for part in relative_directory.parts)
+        if not include_interpolation and is_interpolation:
+            continue
+        if not include_standard and not is_interpolation:
+            continue
+        if any(part.startswith("old_") for part in relative_directory.parts):
+            continue
         metric_candidates = [part for part in relative_directory.parts if part in {"auc", "regret"}]
         dimension_candidates = [
             int(match.group(1))
@@ -608,12 +802,12 @@ def plot_all_a2_distributions_and_switching(
             if (match := re.fullmatch(r"dim_(\d+)(?:_.*)?", part)) is not None
         ]
         if len(metric_candidates) != 1 or len(dimension_candidates) != 1:
-            print(f"Skipping unrecognised result directory: {metric_directory}", flush=True)
+            # print(f"Skipping unrecognised result directory: {metric_directory}", flush=True)
             continue
 
         sample_paths = lookahead_result_paths(metric_directory)
         sample_columns = set(pd.read_csv(sample_paths[0][1], nrows=0).columns)
-        required_columns = {*KEY_COLUMNS, "selected_algorithm", "switch_budget"}
+        required_columns = {*result_key_columns(sample_columns), "selected_algorithm", "switch_budget"}
         missing_columns = required_columns - sample_columns
         if missing_columns:
             print(
@@ -648,11 +842,12 @@ FEATURE_COMPARISON_DIRECTORIES = {
 
 def plot_feature_comparison_boxplots(
     lookahead_counts: list[int] | None = None,
+    *, interpolation_only: bool = False,
 ) -> list[Path]:
     """Compare feature sets at a fixed lookahead in function-wise log boxplots.
 
-    Standard results are expected at
-    ``results/dim_N/<metric>/<feature_set>/lookahead_K/selector_results.csv``.
+    Results are expected at ``results/dim_N[_interpolation]/<metric>/``
+    ``<feature_set>/lookahead_K/selector_results.csv``.
     One PDF is produced per dimension, metric, and requested lookahead. Each
     function panel compares the achieved selector value for ELA, ELA plus
     internal state, and internal state alone.
@@ -661,10 +856,14 @@ def plot_feature_comparison_boxplots(
     output_paths = []
     dimension_directories = sorted(
         path for path in results_root.glob("dim_*")
-        if path.is_dir() and re.fullmatch(r"dim_\d+", path.name)
+        if path.is_dir() and re.fullmatch(
+            r"dim_\d+_interpolation" if interpolation_only else r"dim_\d+", path.name
+        )
     )
     for dimension_directory in dimension_directories:
-        dim = int(dimension_directory.name.removeprefix("dim_"))
+        dim_match = re.fullmatch(r"dim_(\d+)(?:_interpolation)?", dimension_directory.name)
+        assert dim_match is not None
+        dim = int(dim_match.group(1))
         for metric in ("auc", "regret"):
             feature_directories = {
                 directory: dimension_directory / metric / directory
@@ -707,13 +906,19 @@ def plot_feature_comparison_boxplots(
                 )
                 frames = []
                 achieved_column = f"achieved_{metric}"
+                key_columns: list[str] | None = None
                 for feature_directory, label in FEATURE_COMPARISON_DIRECTORIES.items():
                     result_path = (
                         feature_directories[feature_directory]
                         / f"lookahead_{count}" / "selector_results.csv"
                     )
                     results = pd.read_csv(result_path)
-                    required_columns = [*KEY_COLUMNS, achieved_column]
+                    result_keys = result_key_columns(results.columns)
+                    if key_columns is None:
+                        key_columns = result_keys
+                    elif key_columns != result_keys:
+                        raise ValueError(f"{result_path} does not match the comparison key schema")
+                    required_columns = [*result_keys, achieved_column]
                     missing_columns = set(required_columns) - set(results.columns)
                     if missing_columns:
                         raise ValueError(
@@ -725,9 +930,10 @@ def plot_feature_comparison_boxplots(
                     ))
 
                 comparison = frames[0]
+                assert key_columns is not None
                 for frame in frames[1:]:
                     comparison = comparison.merge(
-                        frame, on=KEY_COLUMNS, how="inner", validate="one_to_one"
+                        frame, on=key_columns, how="inner", validate="one_to_one"
                     )
                 if comparison.empty:
                     raise ValueError(
@@ -735,22 +941,28 @@ def plot_feature_comparison_boxplots(
                         f"lookahead {count}"
                     )
                 labels = list(FEATURE_COMPARISON_DIRECTORIES.values())
-                output_path = plot_function_wise_boxplots(
-                    comparison,
-                    labels,
-                    metric,
-                    lookahead_counts=None,
-                    dim=dim,
-                    output_directory=(
-                        PLOT_DIR / dimension_directory.name / metric
-                        / "feature_comparison_log_scale_boxplots"
-                    ),
-                    output_filename=(
-                        f"function_wise_feature_comparison_{metric}_lookahead_{count}.pdf"
-                    ),
+                output_directory = (
+                    PLOT_DIR / dimension_directory.name / metric
+                    / "feature_comparison_log_scale_boxplots"
                 )
-                output_paths.append(output_path)
-                print(f"Saved {output_path}", flush=True)
+                if key_columns == INTERPOLATION_KEY_COLUMNS:
+                    paths = plot_interpolation_boxplots(
+                        comparison, labels, metric, dim=dim, output_directory=output_directory,
+                        output_stem=(
+                            f"function_wise_feature_comparison_{metric}_lookahead_{count}"
+                        ),
+                    )
+                else:
+                    paths = [plot_function_wise_boxplots(
+                        comparison, labels, metric, lookahead_counts=None, dim=dim,
+                        output_directory=output_directory,
+                        output_filename=(
+                            f"function_wise_feature_comparison_{metric}_lookahead_{count}.pdf"
+                        ),
+                    )]
+                output_paths.extend(paths)
+                for output_path in paths:
+                    print(f"Saved {output_path}", flush=True)
     return output_paths
 
 
@@ -759,7 +971,12 @@ def load_standalone_plot_data(directory: Path, metric: str, dim: int) -> pd.Data
     column = f"achieved_{metric}"
     frames = []
     for algorithm in STANDALONE_ALGORITHMS:
-        path = directory / f"achieved_{metric}s" / f"achieved_{metric}s_{algorithm}_B0_{dim}D.csv"
+        path = (
+            directory
+            / "run_data"
+            / f"achieved_{metric}s"
+            / f"achieved_{metric}s_{algorithm}_B0_{dim}D.csv"
+        )
         frame = pd.read_csv(path)
         required = [*KEY_COLUMNS, "a1_budget", "algname", column]
         missing = set(required) - set(frame.columns)
@@ -815,6 +1032,7 @@ def calculate_vbs_choices(
     dim: int,
     iids: list[int] | None = None,
     data_directory: Path | None = None,
+    interpolation: bool = False,
 ) -> pd.DataFrame:
     """Return the VBS algorithm and budget for every recorded run.
 
@@ -838,11 +1056,12 @@ def calculate_vbs_choices(
         raise FileNotFoundError(f"No achieved-{metric} files found in {metric_directory}")
 
     metric_column = f"achieved_{metric}"
+    key_columns = INTERPOLATION_KEY_COLUMNS if interpolation else KEY_COLUMNS
     choices = pd.concat(
         [
             pd.read_csv(
                 path,
-                usecols=[*KEY_COLUMNS, "a1_budget", "algname", metric_column],
+                usecols=[*key_columns, "a1_budget", "algname", metric_column],
             )
             for path in metric_paths
         ],
@@ -852,16 +1071,16 @@ def calculate_vbs_choices(
         choices = choices.loc[choices["iid"].isin(iids)]
     if choices.empty:
         raise ValueError("No achieved-metric runs found for the requested instances.")
-    if choices.duplicated([*KEY_COLUMNS, "algname", "a1_budget"]).any():
+    if choices.duplicated([*key_columns, "algname", "a1_budget"]).any():
         raise ValueError("Conflicting metric values for the same run, algorithm and budget.")
 
     choices = choices.sort_values(
-        [*KEY_COLUMNS, metric_column, "a1_budget", "algname"],
-        ascending=[True, True, True, True, False, True],
+        [*key_columns, metric_column, "a1_budget", "algname"],
+        ascending=[True] * len(key_columns) + [True, False, True],
         kind="stable",
     )
     return (
-        choices.drop_duplicates(KEY_COLUMNS)
+        choices.drop_duplicates(key_columns)
         .rename(
             columns={
                 "algname": "selected_algorithm",
@@ -882,6 +1101,7 @@ def plot_vbs_distribution_and_switching(
     output_directory: Path | None = None,
     results_directory: Path | None = None,
     title_directory: str | None = None,
+    interpolation: bool = False,
 ) -> Path:
     """Save the VBS counterpart of the A2 distribution and switching plot.
 
@@ -897,6 +1117,7 @@ def plot_vbs_distribution_and_switching(
         dim=dim,
         iids=iids,
         data_directory=data_directory,
+        interpolation=interpolation,
     )
 
     # VBS comes directly from raw outcomes, so model-training provenance is irrelevant.
@@ -909,7 +1130,10 @@ def plot_vbs_distribution_and_switching(
     vbs_results_directory.mkdir(parents=True, exist_ok=True)
     choices.to_csv(
         vbs_results_directory / "vbs_choices.csv", index=False,
-        columns=[*KEY_COLUMNS, "selected_algorithm", "switch_budget", f"vbs_{metric}"],
+        columns=[
+            *(INTERPOLATION_KEY_COLUMNS if interpolation else KEY_COLUMNS),
+            "selected_algorithm", "switch_budget", f"vbs_{metric}",
+        ],
     )
 
     output_directory = (
@@ -927,9 +1151,15 @@ def plot_vbs_distribution_and_switching(
     if unknown:
         raise ValueError(f"Unknown VBS algorithms: {sorted(unknown)}")
 
-    fids = sorted(choices["fid"].unique())
-    frequencies = pd.crosstab(choices["fid"], choices["selected_algorithm"])
-    proportions = frequencies.div(frequencies.sum(axis=1), axis=0).reindex(fids)
+    choices["plot_group"] = (
+        interpolation_group_labels(choices) if interpolation else choices["fid"]
+    )
+    groups = (
+        choices.sort_values(["fid_a", "fid_b", "alpha"])["plot_group"].drop_duplicates().tolist()
+        if interpolation else sorted(choices["plot_group"].unique())
+    )
+    frequencies = pd.crosstab(choices["plot_group"], choices["selected_algorithm"])
+    proportions = frequencies.div(frequencies.sum(axis=1), axis=0).reindex(groups)
     figure = make_subplots(
         rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.13,
         subplot_titles=["VBS algorithm distribution", "VBS switching budget"],
@@ -938,50 +1168,63 @@ def plot_vbs_distribution_and_switching(
         if algorithm not in proportions.columns:
             continue
         figure.add_trace(go.Bar(
-            x=fids, y=proportions[algorithm],
+            x=groups, y=proportions[algorithm],
             name=display_names.get(algorithm, algorithm), marker_color=colour,
             width=0.86,
-            hovertemplate="f%{x}<br>Proportion: %{y:.1%}<extra>%{fullData.name}</extra>",
+            hovertemplate="%{x}<br>Proportion: %{y:.1%}<extra>%{fullData.name}</extra>",
         ), row=1, col=1)
-    for fid in fids:
-        budgets = choices.loc[choices["fid"] == fid, "switch_budget"]
+    for group in groups:
+        budgets = choices.loc[choices["plot_group"] == group, "switch_budget"]
         figure.add_trace(go.Box(
-            x=[fid] * len(budgets), y=budgets, name=f"f{fid}",
+            x=[group] * len(budgets), y=budgets, name=str(group),
             boxpoints=False, width=0.55, fillcolor="royalblue",
             line={"color": "black", "width": 1.5}, showlegend=False,
         ), row=2, col=1)
     figure.update_xaxes(
-        tickmode="array", tickvals=fids, range=[min(fids) - 0.5, max(fids) + 0.5],
+        categoryorder="array", categoryarray=groups,
         showticklabels=True, showline=True, linecolor="black", zeroline=False,
     )
-    figure.update_xaxes(title_text="BBOB function", row=2, col=1)
+    figure.update_xaxes(
+        title_text="Interpolated BBOB function" if interpolation else "BBOB function",
+        tickangle=65 if interpolation else 0, row=2, col=1,
+    )
     figure.update_yaxes(title_text="Proportion", range=[0, 1], tickformat=".0%", row=1, col=1)
     figure.update_yaxes(title_text="Switching budget", rangemode="tozero", row=2, col=1)
     figure.update_layout(
         title=f"{metric.upper()} - VBS ({title_directory})",
-        barmode="stack", template="plotly_white", width=1200, height=800,
-        font={"size": 14}, margin={"l": 80, "r": 30, "t": 130, "b": 60},
+        barmode="stack", template="plotly_white", width=1800 if interpolation else 1200,
+        height=900 if interpolation else 800,
+        font={"size": 14}, margin={"l": 80, "r": 30, "t": 130, "b": 190 if interpolation else 60},
         legend={"orientation": "h", "x": 0.5, "xanchor": "center", "y": 1.14},
     )
     instance_suffix = "" if iids is None else "_iids_" + "-".join(map(str, sorted(set(iids))))
     output_directory.mkdir(parents=True, exist_ok=True)
     output_path = output_directory / f"vbs_distribution_and_switching{instance_suffix}.pdf"
-    figure.write_image(output_path, format="pdf", width=1200, height=800, scale=1)
+    figure.write_image(
+        output_path, format="pdf", width=1800 if interpolation else 1200,
+        height=900 if interpolation else 800, scale=1,
+    )
     return output_path
 
 
-def plot_all_vbs_distributions_and_switching() -> list[Path]:
+def plot_all_vbs_distributions_and_switching(
+    *, include_interpolation: bool = False, include_standard: bool = True,
+) -> list[Path]:
     """Plot VBS distributions for every selector result combination.
 
     VBS choices are recomputed from each combination's raw ``run_data``. A
     combination is skipped (with a message) when its raw data are unavailable,
-    which lets selector-only result archives remain usable.
+    which lets selector-only result archives remain usable. Standard datasets
+    are included by default; set ``include_interpolation`` to include
+    interpolated datasets, or set ``include_standard=False`` to generate only
+    interpolation plots.
     """
     results_root = PROJECT_ROOT / "results"
     data_root = PROJECT_ROOT / "data"
     metric_directories = sorted({
         path.parent.parent
         for path in results_root.glob("**/lookahead_*/selector_results.csv")
+        if "old_is" not in str(path)
     })
     if not metric_directories:
         raise FileNotFoundError(f"No selector results found below {results_root}")
@@ -989,6 +1232,13 @@ def plot_all_vbs_distributions_and_switching() -> list[Path]:
     output_paths = []
     for metric_directory in metric_directories:
         relative_directory = metric_directory.relative_to(results_root)
+        is_interpolation = any("_interpolation" in part for part in relative_directory.parts)
+        if not include_interpolation and is_interpolation:
+            continue
+        if not include_standard and not is_interpolation:
+            continue
+        if any(part.startswith("old_") for part in relative_directory.parts):
+            continue
         metric_candidates = [part for part in relative_directory.parts if part in {"auc", "regret"}]
         dimension_matches = [
             (index, part, match)
@@ -1023,20 +1273,24 @@ def plot_all_vbs_distributions_and_switching() -> list[Path]:
             results_directory=metric_directory,
             output_directory=(PLOT_DIR / relative_directory / "vbs_distribution_and_switching"),
             title_directory=str(relative_directory),
+            interpolation=is_interpolation,
         )
         output_paths.append(output_path)
         print(f"Saved {output_path}", flush=True)
     return output_paths
 
 def main() -> None:
-    if STANDALONE_BOXPLOTS:
-        plot_standalone_boxplots()
-    else:
-        # plot_all_selector_boxplots()
-        # plot_all_a2_distributions_and_switching(LOOKAHEAD_COUNTS)
-        # plot_all_vbs_distributions_and_switching()
-        plot_feature_comparison_boxplots(LOOKAHEAD_COUNTS)
-
+    plot_standalone_boxplots()
+    
+    plot_all_selector_boxplots(include_interpolation=True, include_standard=False)
+    plot_all_a2_distributions_and_switching(
+        LOOKAHEAD_COUNTS, include_interpolation=True, include_standard=False,
+    )
+    plot_all_vbs_distributions_and_switching(
+        include_interpolation=True, include_standard=False,
+    )
+    plot_feature_comparison_boxplots(LOOKAHEAD_COUNTS, interpolation_only=True)
+    
 
 if __name__ == "__main__":
     main()

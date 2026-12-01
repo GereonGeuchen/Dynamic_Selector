@@ -446,7 +446,7 @@ def _collection_root(dim, standalone):
     """Return the run-data directory for one collection mode."""
     if standalone:
         return Path("data") / f"dim_{dim}_standalone" / "run_data"
-    return Path("data") / f"dim_{dim}" / "run_data"
+    return Path("data") / f"dim_{dim}_test" / "run_data"
 
 
 def _run_standalone_algorithm(problem, algorithm_class, algname, dim, budget,
@@ -599,7 +599,7 @@ def collect_data(a1_budget, dim, algs_to_run=None,
     algs_to_run = DEFAULT_ALGORITHMS if algs_to_run is None else algs_to_run
     data_root = _collection_root(dim, standalone)
     if iids is None:
-        iids = range(6, 8) if standalone else range(1, 8)
+        iids = range(1, 8)
 
     for algorithm_class, algname in ALGORITHM_SPECS:
         if algname not in algs_to_run:
@@ -703,6 +703,8 @@ def collect_data(a1_budget, dim, algs_to_run=None,
                     )
 
                     problem.reset()
+                    if standalone:
+                        print(f"Finished standalone: function {fid} instance {iid} repetition {rep}, algorithm {algname}", flush=True)
                 
                 problem.detach_logger()
 
@@ -747,7 +749,7 @@ if __name__ == "__main__":
     if len(sys.argv) > 2:
         algorithms_to_run = sys.argv[2].split(",")
     else:
-        algorithms_to_run = ["Non-elitist"]
+        algorithms_to_run = ["BFGS"]
 
     if len(sys.argv) > 3:
         dimension = int(sys.argv[3])
@@ -776,6 +778,8 @@ if __name__ == "__main__":
         instance_ids = [int(iid) for iid in sys.argv[7].split(",")]
     else:
         instance_ids = None
+
+    standalone = True
 
     collect_data(
         a1_budget=a1_budget,

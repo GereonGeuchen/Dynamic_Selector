@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import os
 import sys
 from pathlib import Path
 
 import pandas as pd
 from tsfresh import extract_features
-from tsfresh.utilities.dataframe_functions import impute
+from internal_state_imputation import apply_imputation
 from tqdm.auto import tqdm
 
 import selector as selector_module
@@ -83,7 +84,6 @@ def interpolation_internal_state_features(
         states[["run_id", "evaluations", *INTERNAL_STATE_CHANNELS]],
         column_id="run_id", column_sort="evaluations", n_jobs=n_jobs,
     )
-    impute(features)
     selected_path = (
         root.parent.parent / f"dim_{selector_module.DIM}" / "training_data"
         / "internal_state_features" / "selected_features"
@@ -96,7 +96,9 @@ def interpolation_internal_state_features(
             f"{selected_path} contains tsfresh columns absent from interpolation data; "
             f"examples: {unavailable.iloc[:5].tolist()}"
         )
-    selected = features.loc[:, selected_names].copy()
+    stats_path = selected_path.parent.parent / "imputation" / f"imputation_B{budget}.csv"
+    statistics = pd.read_csv(stats_path, index_col="feature")
+    selected = apply_imputation(features.loc[:, selected_names], statistics)
     metadata = metadata.loc[features.index]
     for column in reversed(selector_module.KEY_COLS):
         selected.insert(0, column, metadata[column].to_numpy())
@@ -125,7 +127,12 @@ def prepare_interpolation_internal_state_features(
     cache_paths = []
     for feature_budget in budgets:
         cache_path = interpolation_internal_state_cache_path(root, feature_budget)
-        if cache_path.exists():
+        normal_root = root.parent.parent / f"dim_{dimension}" / "training_data" / "internal_state_features"
+        inputs = [normal_root / "imputation" / f"imputation_B{feature_budget}.csv",
+                  normal_root / "selected_features" / f"selected_features_B{feature_budget}.csv"]
+        signature = hashlib.sha256(b"".join(path.read_bytes() for path in inputs)).hexdigest()
+        signature_path = cache_path.with_suffix(".csv.imputation.sha256")
+        if cache_path.exists() and signature_path.exists() and signature_path.read_text().strip() == signature:
             print(f"Using existing interpolation internal-state cache: {cache_path}")
             cache_paths.append(cache_path)
             continue
@@ -138,6 +145,7 @@ def prepare_interpolation_internal_state_features(
         temporary_path = cache_path.with_suffix(".csv.tmp")
         features.to_csv(temporary_path, index=False)
         temporary_path.replace(cache_path)
+        signature_path.write_text(signature + "\n")
         cache_paths.append(cache_path)
     return cache_paths
 
@@ -152,6 +160,13 @@ def load_cached_interpolation_internal_state_features(
             f"Interpolation internal-state cache is missing: {cache_path}. "
             "Run interpolation_evaluate with --prepare-internal-state-features first."
         )
+    normal_root = root.parent.parent / f"dim_{selector_module.DIM}" / "training_data" / "internal_state_features"
+    inputs = [normal_root / "imputation" / f"imputation_B{budget}.csv",
+              normal_root / "selected_features" / f"selected_features_B{budget}.csv"]
+    signature_path = cache_path.with_suffix(".csv.imputation.sha256")
+    if (not all(path.exists() for path in inputs) or not signature_path.exists()
+            or signature_path.read_text().strip() != hashlib.sha256(b"".join(path.read_bytes() for path in inputs)).hexdigest()):
+        raise ValueError("Interpolation cache is outdated; rerun --prepare-internal-state-features.")
     return pd.read_csv(cache_path)
 
 
