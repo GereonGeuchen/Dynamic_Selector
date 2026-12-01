@@ -1,163 +1,173 @@
 feature,importance
-d_mean__absolute_sum_of_changes,0.010710647361996652
-"d_mean__change_quantiles__f_agg_""mean""__isabs_True__qh_1.0__ql_0.0",0.00937091877030428
-"d_mean__agg_linear_trend__attr_""slope""__chunk_len_10__f_agg_""max""",0.008118798267640196
-d_norm__cid_ce__normalize_False,0.0077954083911074955
-"d_norm__change_quantiles__f_agg_""mean""__isabs_True__qh_1.0__ql_0.0",0.0073520882492648385
-d_mean__minimum,0.007293095497504248
-"pc_norm__cwt_coefficients__coeff_6__w_10__widths_(2, 5, 10, 20)",0.007201662973856242
-"d_mean__change_quantiles__f_agg_""mean""__isabs_False__qh_1.0__ql_0.0",0.00715119757079682
-"d_mean__change_quantiles__f_agg_""mean""__isabs_False__qh_0.8__ql_0.0",0.007108155567513121
-"mhl_norm__cwt_coefficients__coeff_11__w_10__widths_(2, 5, 10, 20)",0.007033081060154898
-"d_mean__fft_coefficient__attr_""abs""__coeff_10",0.0066578624020659635
-"mhl_norm__fft_coefficient__attr_""real""__coeff_0",0.00661429949835945
-"mhl_mean__cwt_coefficients__coeff_13__w_10__widths_(2, 5, 10, 20)",0.006520586659105124
-"d_mean__agg_linear_trend__attr_""slope""__chunk_len_5__f_agg_""max""",0.006465181794971017
-"d_mean__fft_aggregated__aggtype_""skew""",0.006449064814747798
-mhl_mean__sum_values,0.006414421077523814
-"mhl_mean__cwt_coefficients__coeff_14__w_20__widths_(2, 5, 10, 20)",0.006384416697137266
-"mhl_norm__cwt_coefficients__coeff_10__w_20__widths_(2, 5, 10, 20)",0.006297475925321317
-"mhl_mean__cwt_coefficients__coeff_7__w_20__widths_(2, 5, 10, 20)",0.006138684094624615
-"d_norm__change_quantiles__f_agg_""mean""__isabs_False__qh_1.0__ql_0.0",0.006116212404105128
-"d_norm__cwt_coefficients__coeff_14__w_10__widths_(2, 5, 10, 20)",0.006043934087566625
-mhl_mean__c3__lag_2,0.005908249822664884
-"mhl_mean__cwt_coefficients__coeff_14__w_10__widths_(2, 5, 10, 20)",0.005855814012314691
-mhl_norm__abs_energy,0.005853976523270493
-d_mean__mean_abs_change,0.005679356318698865
-d_norm__quantile__q_0.1,0.005644033372021885
-"d_norm__fft_coefficient__attr_""imag""__coeff_4",0.005633474836050385
-d_norm__mean_abs_change,0.005631652329315311
-"sigma__cwt_coefficients__coeff_11__w_10__widths_(2, 5, 10, 20)",0.0056068304714032655
-"d_mean__fft_aggregated__aggtype_""centroid""",0.005570900850907504
-"mhl_mean__fft_coefficient__attr_""abs""__coeff_0",0.005563365085360241
-"pc_norm__cwt_coefficients__coeff_3__w_20__widths_(2, 5, 10, 20)",0.005446474572341764
-"d_mean__cwt_coefficients__coeff_13__w_10__widths_(2, 5, 10, 20)",0.0054173768150487574
-mhl_mean__quantile__q_0.6,0.005330564335789256
-"d_norm__agg_linear_trend__attr_""slope""__chunk_len_5__f_agg_""max""",0.005262406971453439
-"d_norm__fft_aggregated__aggtype_""centroid""",0.0051455588315496015
-mhl_norm__quantile__q_0.3,0.005110152285762102
-"sigma__cwt_coefficients__coeff_9__w_10__widths_(2, 5, 10, 20)",0.005066577828796198
-"ps_norm__cwt_coefficients__coeff_6__w_10__widths_(2, 5, 10, 20)",0.00506059769809233
-"d_mean__agg_linear_trend__attr_""slope""__chunk_len_5__f_agg_""min""",0.004942044412536811
-mhl_mean__mean,0.004725348276658135
-"d_mean__agg_linear_trend__attr_""slope""__chunk_len_5__f_agg_""mean""",0.004673693401994008
-"d_mean__fft_aggregated__aggtype_""kurtosis""",0.004523496363165704
-"mhl_mean__cwt_coefficients__coeff_2__w_20__widths_(2, 5, 10, 20)",0.004518709308934062
-d_norm__minimum,0.004487155072392627
-"mhl_norm__fft_coefficient__attr_""abs""__coeff_0",0.004378136696626381
-d_mean__cid_ce__normalize_False,0.0043209816272089495
-"pc_norm__cwt_coefficients__coeff_1__w_20__widths_(2, 5, 10, 20)",0.00418811130632919
-mhl_mean__quantile__q_0.3,0.0041103700286927855
-"sigma__agg_linear_trend__attr_""slope""__chunk_len_5__f_agg_""var""",0.003981945775082306
-d_norm__variance,0.003958918916583595
-d_mean__quantile__q_0.1,0.003941130349958938
-d_mean__mean_change,0.0038816646734590814
-"mhl_norm__cwt_coefficients__coeff_4__w_20__widths_(2, 5, 10, 20)",0.003847188905928954
-"d_norm__fft_coefficient__attr_""abs""__coeff_6",0.0038180041543159986
-d_norm__energy_ratio_by_chunks__num_segments_10__segment_focus_9,0.0037940113287778117
-"d_mean__fft_coefficient__attr_""abs""__coeff_9",0.003793897669948202
-d_norm__mean_change,0.003788055263261729
-"d_mean__cwt_coefficients__coeff_14__w_10__widths_(2, 5, 10, 20)",0.0037845821243725503
-"d_norm__fft_coefficient__attr_""real""__coeff_8",0.0037836903603053885
-"d_norm__fft_aggregated__aggtype_""variance""",0.0037581491202743843
-d_mean__c3__lag_2,0.0037309856424572086
-"d_mean__agg_linear_trend__attr_""slope""__chunk_len_10__f_agg_""min""",0.00368711933758867
-"ps_norm__agg_linear_trend__attr_""intercept""__chunk_len_5__f_agg_""mean""",0.0036838369116961034
-d_norm__quantile__q_0.4,0.00365442961256782
-d_mean__abs_energy,0.003634436219235096
-"d_norm__change_quantiles__f_agg_""mean""__isabs_False__qh_0.8__ql_0.0",0.003601766375512837
-mhl_mean__quantile__q_0.8,0.003568803339147839
-d_norm__root_mean_square,0.003483492601050514
-d_mean__energy_ratio_by_chunks__num_segments_10__segment_focus_0,0.003432114635101246
-sigma__c3__lag_3,0.0034133231348904363
-d_mean__time_reversal_asymmetry_statistic__lag_1,0.0034006804571345794
-"sigma__agg_linear_trend__attr_""intercept""__chunk_len_10__f_agg_""min""",0.003389823931430536
-"d_mean__fft_aggregated__aggtype_""variance""",0.0033627069355390664
-d_mean__sum_values,0.003353633782244645
-"mhl_mean__cwt_coefficients__coeff_4__w_20__widths_(2, 5, 10, 20)",0.003334317020612052
-"mhl_mean__cwt_coefficients__coeff_12__w_20__widths_(2, 5, 10, 20)",0.003324264250222665
-"sigma__fft_coefficient__attr_""real""__coeff_0",0.0033235674889889443
-"d_norm__fft_coefficient__attr_""abs""__coeff_4",0.003300024905079575
-loglikelihood__c3__lag_1,0.0032783332897058886
-"sigma__cwt_coefficients__coeff_8__w_20__widths_(2, 5, 10, 20)",0.0032690137125732477
-"d_norm__change_quantiles__f_agg_""mean""__isabs_True__qh_0.4__ql_0.0",0.0032454740331513752
-"d_norm__fft_coefficient__attr_""real""__coeff_10",0.0032157334900491208
-"d_norm__agg_linear_trend__attr_""slope""__chunk_len_10__f_agg_""min""",0.0032082292898959236
-"d_mean__fft_coefficient__attr_""imag""__coeff_1",0.0031833721060210373
-"d_mean__agg_linear_trend__attr_""intercept""__chunk_len_5__f_agg_""min""",0.003166458062101074
-"d_mean__agg_linear_trend__attr_""slope""__chunk_len_10__f_agg_""mean""",0.0031662437931985043
-"sigma__cwt_coefficients__coeff_3__w_20__widths_(2, 5, 10, 20)",0.003153536097240202
-"d_mean__change_quantiles__f_agg_""mean""__isabs_False__qh_0.8__ql_0.2",0.0031392416919080813
-d_norm__absolute_sum_of_changes,0.003101199458662227
-"sigma__cwt_coefficients__coeff_4__w_20__widths_(2, 5, 10, 20)",0.0030780567450082196
-"ps_mean__cwt_coefficients__coeff_8__w_20__widths_(2, 5, 10, 20)",0.003077392340192575
-"mhl_mean__cwt_coefficients__coeff_5__w_20__widths_(2, 5, 10, 20)",0.003060528165949019
-"d_mean__cwt_coefficients__coeff_6__w_20__widths_(2, 5, 10, 20)",0.0030530982852665215
-"sigma__cwt_coefficients__coeff_12__w_10__widths_(2, 5, 10, 20)",0.003030511143881046
-"d_mean__cwt_coefficients__coeff_1__w_20__widths_(2, 5, 10, 20)",0.002996490669437164
-"d_norm__fft_coefficient__attr_""abs""__coeff_7",0.0029947380467397634
-"d_norm__change_quantiles__f_agg_""mean""__isabs_False__qh_0.6__ql_0.0",0.0029654443890334875
-"sigma__cwt_coefficients__coeff_2__w_20__widths_(2, 5, 10, 20)",0.002947595004298496
-"mhl_norm__cwt_coefficients__coeff_12__w_20__widths_(2, 5, 10, 20)",0.002909040283201058
-"d_norm__change_quantiles__f_agg_""mean""__isabs_False__qh_1.0__ql_0.2",0.0028808079812074655
-"d_mean__change_quantiles__f_agg_""mean""__isabs_False__qh_0.6__ql_0.0",0.002854007709800739
-"pc_norm__cwt_coefficients__coeff_3__w_10__widths_(2, 5, 10, 20)",0.0028492351156829054
-sigma__c3__lag_2,0.002823982789460395
-"loglikelihood__cwt_coefficients__coeff_2__w_20__widths_(2, 5, 10, 20)",0.002812025623529317
-"d_norm__agg_linear_trend__attr_""slope""__chunk_len_5__f_agg_""mean""",0.002795334178010227
-mhl_norm__quantile__q_0.2,0.002788003834700479
-"d_mean__cwt_coefficients__coeff_13__w_20__widths_(2, 5, 10, 20)",0.0027836661399294155
-mhl_mean__quantile__q_0.2,0.0027465248548767364
-"mhl_mean__cwt_coefficients__coeff_11__w_10__widths_(2, 5, 10, 20)",0.0027002289836023426
-mhl_norm__median,0.0026561840333554276
-ps_mean__mean,0.0026499066749507932
-"d_mean__cwt_coefficients__coeff_11__w_20__widths_(2, 5, 10, 20)",0.00263727017077981
-"loglikelihood__cwt_coefficients__coeff_9__w_20__widths_(2, 5, 10, 20)",0.0026322213308527754
-"d_norm__fft_aggregated__aggtype_""skew""",0.0026275177876473963
-d_norm__abs_energy,0.002589669433923022
-"d_mean__cwt_coefficients__coeff_10__w_20__widths_(2, 5, 10, 20)",0.002575264280751559
-"mhl_norm__cwt_coefficients__coeff_11__w_20__widths_(2, 5, 10, 20)",0.0025086213348788433
-d_norm__c3__lag_1,0.0025018350956552133
-"pc_norm__cwt_coefficients__coeff_0__w_20__widths_(2, 5, 10, 20)",0.0024865833897728725
-"sigma__cwt_coefficients__coeff_7__w_20__widths_(2, 5, 10, 20)",0.002452296223926124
-"d_mean__fft_coefficient__attr_""real""__coeff_9",0.0024466089315089024
-"sigma__cwt_coefficients__coeff_10__w_10__widths_(2, 5, 10, 20)",0.0024338400871019446
-"mhl_mean__cwt_coefficients__coeff_13__w_20__widths_(2, 5, 10, 20)",0.002409227019800975
-mhl_norm__quantile__q_0.4,0.0023969230360095903
-mhl_mean__quantile__q_0.1,0.002386955958559601
-"d_mean__fft_coefficient__attr_""real""__coeff_0",0.0023796494486850125
-"d_mean__fft_coefficient__attr_""real""__coeff_6",0.0023462655710759857
-mhl_norm__quantile__q_0.1,0.0023458171145688414
-"mhl_norm__cwt_coefficients__coeff_9__w_20__widths_(2, 5, 10, 20)",0.002317456439922691
-"mhl_norm__cwt_coefficients__coeff_8__w_20__widths_(2, 5, 10, 20)",0.0023026429512063126
-"mhl_mean__cwt_coefficients__coeff_6__w_20__widths_(2, 5, 10, 20)",0.0022835747450716533
-"loglikelihood__cwt_coefficients__coeff_12__w_20__widths_(2, 5, 10, 20)",0.002274178208778815
-"d_mean__fft_coefficient__attr_""imag""__coeff_2",0.002261863522205311
-d_mean__standard_deviation,0.002241331216107151
-"mhl_norm__cwt_coefficients__coeff_2__w_20__widths_(2, 5, 10, 20)",0.0022284260587327677
-mhl_norm__root_mean_square,0.0022219675301555944
-"d_mean__fft_coefficient__attr_""abs""__coeff_1",0.0022156203315352764
-mhl_mean__index_mass_quantile__q_0.3,0.002210876005061333
-d_norm__quantile__q_0.2,0.002206864796725333
-"d_norm__fft_coefficient__attr_""abs""__coeff_8",0.002204042515723219
-d_norm__time_reversal_asymmetry_statistic__lag_1,0.0021992591524391336
-"d_norm__fft_coefficient__attr_""imag""__coeff_3",0.0021914226015615325
-"d_mean__change_quantiles__f_agg_""mean""__isabs_True__qh_0.6__ql_0.0",0.0021617763265344915
-"d_mean__fft_coefficient__attr_""imag""__coeff_3",0.0021380539766397907
-"d_mean__fft_coefficient__attr_""abs""__coeff_5",0.002123609313082626
-"d_mean__cwt_coefficients__coeff_14__w_20__widths_(2, 5, 10, 20)",0.0021119831236236157
-"ps_mean__cwt_coefficients__coeff_4__w_20__widths_(2, 5, 10, 20)",0.0021048839577904135
-"pc_norm__cwt_coefficients__coeff_5__w_10__widths_(2, 5, 10, 20)",0.0020867666827307967
-"d_norm__agg_linear_trend__attr_""slope""__chunk_len_10__f_agg_""mean""",0.002084701713001931
-mhl_mean__c3__lag_1,0.0020828400949627927
-"d_norm__fft_coefficient__attr_""abs""__coeff_5",0.0020666924290622013
-"d_mean__cwt_coefficients__coeff_14__w_5__widths_(2, 5, 10, 20)",0.002066514139325213
-"d_mean__fft_coefficient__attr_""abs""__coeff_4",0.002063978503111615
-d_mean__variance,0.0020624991567757423
-"d_mean__change_quantiles__f_agg_""mean""__isabs_True__qh_0.4__ql_0.0",0.002052557945163089
-"pc_norm__cwt_coefficients__coeff_2__w_20__widths_(2, 5, 10, 20)",0.002052511765028912
-"mhl_mean__cwt_coefficients__coeff_11__w_20__widths_(2, 5, 10, 20)",0.0020501970131224278
-"d_norm__linear_trend__attr_""slope""",0.0020396450812364708
-"pc_norm__cwt_coefficients__coeff_2__w_10__widths_(2, 5, 10, 20)",0.002018562925983626
-"d_norm__change_quantiles__f_agg_""mean""__isabs_False__qh_0.4__ql_0.0",0.002009072057995256
-"d_mean__change_quantiles__f_agg_""mean""__isabs_False__qh_0.4__ql_0.0",0.002004501511205615
+d_norm__minimum,0.009202292648581457
+"d_mean__change_quantiles__f_agg_""mean""__isabs_False__qh_1.0__ql_0.0",0.007860247223330138
+"mhl_mean__cwt_coefficients__coeff_8__w_20__widths_(2, 5, 10, 20)",0.007579218272022113
+"d_norm__change_quantiles__f_agg_""mean""__isabs_True__qh_1.0__ql_0.0",0.007530342224535946
+"mhl_norm__cwt_coefficients__coeff_13__w_20__widths_(2, 5, 10, 20)",0.006996609232927068
+d_norm__time_reversal_asymmetry_statistic__lag_2,0.006882657181732119
+mhl_mean__c3__lag_3,0.006704680238500178
+mhl_mean__median,0.006703645809608257
+"d_norm__fft_coefficient__attr_""abs""__coeff_4",0.00669281512601776
+"d_norm__agg_linear_trend__attr_""slope""__chunk_len_10__f_agg_""max""",0.006684501083568918
+d_norm__quantile__q_0.1,0.006571492985230637
+d_mean__mean_change,0.006552226951468974
+"d_norm__fft_aggregated__aggtype_""variance""",0.006494513802834111
+"d_mean__fft_aggregated__aggtype_""centroid""",0.00641999429931192
+"sigma__cwt_coefficients__coeff_1__w_20__widths_(2, 5, 10, 20)",0.0060419303819814986
+"mhl_norm__cwt_coefficients__coeff_14__w_10__widths_(2, 5, 10, 20)",0.006016603542463118
+"pc_norm__cwt_coefficients__coeff_4__w_10__widths_(2, 5, 10, 20)",0.005855550713932675
+"mhl_norm__cwt_coefficients__coeff_12__w_10__widths_(2, 5, 10, 20)",0.005815603895468
+mhl_mean__quantile__q_0.3,0.005763021761759893
+d_mean__standard_deviation,0.005740630145896075
+"d_norm__fft_coefficient__attr_""abs""__coeff_3",0.005569264228643387
+"d_norm__fft_coefficient__attr_""abs""__coeff_6",0.0055059506025768
+d_norm__absolute_sum_of_changes,0.005498729228663825
+"d_norm__change_quantiles__f_agg_""mean""__isabs_True__qh_1.0__ql_0.2",0.005478514574482399
+mhl_norm__quantile__q_0.2,0.0054596550670410315
+d_norm__time_reversal_asymmetry_statistic__lag_1,0.005412077377283173
+"d_norm__fft_coefficient__attr_""abs""__coeff_9",0.00536579509204565
+"mhl_mean__cwt_coefficients__coeff_14__w_20__widths_(2, 5, 10, 20)",0.005302848885690226
+d_mean__minimum,0.005259592730015977
+"mhl_norm__cwt_coefficients__coeff_10__w_10__widths_(2, 5, 10, 20)",0.005177731343892224
+d_mean__mean,0.0051757085704860414
+"d_mean__fft_coefficient__attr_""real""__coeff_9",0.0050655950752270485
+"mhl_mean__cwt_coefficients__coeff_13__w_10__widths_(2, 5, 10, 20)",0.004987428663307218
+mhl_mean__root_mean_square,0.004944118971240248
+"d_mean__agg_linear_trend__attr_""slope""__chunk_len_5__f_agg_""mean""",0.004903128878702361
+"d_norm__change_quantiles__f_agg_""mean""__isabs_False__qh_0.8__ql_0.0",0.004886357916598372
+mhl_norm__c3__lag_1,0.004849688614046766
+"sigma__cwt_coefficients__coeff_0__w_20__widths_(2, 5, 10, 20)",0.004769275015949579
+"d_norm__fft_aggregated__aggtype_""centroid""",0.004762756324726459
+"d_norm__change_quantiles__f_agg_""mean""__isabs_False__qh_1.0__ql_0.0",0.004754982265381371
+"d_norm__change_quantiles__f_agg_""mean""__isabs_True__qh_0.8__ql_0.0",0.004722730543415925
+"d_norm__agg_linear_trend__attr_""slope""__chunk_len_5__f_agg_""max""",0.0047018543359112815
+mhl_mean__abs_energy,0.0046970871933828965
+"d_norm__fft_aggregated__aggtype_""skew""",0.0046930732974969705
+mhl_mean__c3__lag_1,0.004629567880307164
+d_norm__mean_change,0.004623008875709801
+"mhl_mean__cwt_coefficients__coeff_12__w_20__widths_(2, 5, 10, 20)",0.004591980714729149
+"d_norm__agg_linear_trend__attr_""slope""__chunk_len_10__f_agg_""mean""",0.004581260606837442
+d_norm__quantile__q_0.2,0.00457622710001964
+"d_norm__fft_aggregated__aggtype_""kurtosis""",0.0045216234114529
+mhl_norm__quantile__q_0.4,0.004501752100483634
+"d_norm__cwt_coefficients__coeff_14__w_20__widths_(2, 5, 10, 20)",0.004454571028653654
+"d_mean__fft_coefficient__attr_""abs""__coeff_2",0.004245157256095225
+"mhl_norm__cwt_coefficients__coeff_12__w_20__widths_(2, 5, 10, 20)",0.004240288267395903
+"d_norm__agg_linear_trend__attr_""slope""__chunk_len_5__f_agg_""min""",0.004228566762533776
+"d_mean__cwt_coefficients__coeff_14__w_10__widths_(2, 5, 10, 20)",0.004135259025142817
+mhl_norm__quantile__q_0.6,0.004129792694002011
+"d_mean__fft_coefficient__attr_""abs""__coeff_4",0.004127222378650409
+"ps_mean__cwt_coefficients__coeff_1__w_20__widths_(2, 5, 10, 20)",0.003981937905359895
+"d_mean__fft_coefficient__attr_""imag""__coeff_3",0.00396214778350682
+"pc_norm__agg_linear_trend__attr_""intercept""__chunk_len_5__f_agg_""mean""",0.003885131995898036
+"mhl_norm__cwt_coefficients__coeff_14__w_20__widths_(2, 5, 10, 20)",0.003879576211004963
+"mhl_norm__cwt_coefficients__coeff_4__w_20__widths_(2, 5, 10, 20)",0.0038748799345155764
+"d_mean__fft_coefficient__attr_""real""__coeff_10",0.003864485922652453
+"d_mean__fft_coefficient__attr_""abs""__coeff_7",0.0038401974132082767
+"d_norm__change_quantiles__f_agg_""mean""__isabs_True__qh_0.6__ql_0.0",0.003833640164577175
+"d_mean__fft_aggregated__aggtype_""variance""",0.0038282032068879678
+d_mean__energy_ratio_by_chunks__num_segments_10__segment_focus_9,0.0038093301232557547
+"sigma__cwt_coefficients__coeff_4__w_20__widths_(2, 5, 10, 20)",0.003711770401934874
+"pc_norm__agg_linear_trend__attr_""intercept""__chunk_len_10__f_agg_""mean""",0.003681619723931662
+"d_norm__fft_coefficient__attr_""abs""__coeff_0",0.0036648804128761618
+d_mean__quantile__q_0.1,0.0036080207733020586
+d_mean__time_reversal_asymmetry_statistic__lag_2,0.0036051790995206435
+"ps_norm__cwt_coefficients__coeff_5__w_10__widths_(2, 5, 10, 20)",0.0035817361796587044
+"d_mean__fft_coefficient__attr_""imag""__coeff_4",0.003570600923864373
+"d_mean__cwt_coefficients__coeff_10__w_20__widths_(2, 5, 10, 20)",0.0035531677947988004
+"d_mean__fft_aggregated__aggtype_""kurtosis""",0.0035336858568843486
+"pc_mean__cwt_coefficients__coeff_11__w_20__widths_(2, 5, 10, 20)",0.003510629621483245
+sigma__c3__lag_2,0.003439979967379521
+"sigma__cwt_coefficients__coeff_9__w_20__widths_(2, 5, 10, 20)",0.0034281476774299237
+"sigma__cwt_coefficients__coeff_8__w_20__widths_(2, 5, 10, 20)",0.003414618974464054
+"loglikelihood__cwt_coefficients__coeff_0__w_20__widths_(2, 5, 10, 20)",0.003370739731530962
+d_norm__c3__lag_1,0.00335749347125934
+"sigma__agg_linear_trend__attr_""intercept""__chunk_len_10__f_agg_""min""",0.0033532290561625196
+"d_mean__agg_linear_trend__attr_""intercept""__chunk_len_10__f_agg_""min""",0.003342308991537898
+d_mean__variance,0.0033172231027257045
+"d_mean__agg_linear_trend__attr_""slope""__chunk_len_10__f_agg_""mean""",0.003308744172528518
+d_norm__energy_ratio_by_chunks__num_segments_10__segment_focus_9,0.0032821765126577617
+sigma__c3__lag_3,0.003270762803916241
+"sigma__cwt_coefficients__coeff_7__w_20__widths_(2, 5, 10, 20)",0.0032475200914408903
+"mhl_mean__cwt_coefficients__coeff_11__w_20__widths_(2, 5, 10, 20)",0.003240917145865933
+mhl_mean__quantile__q_0.6,0.0032384757691204026
+"sigma__fft_coefficient__attr_""abs""__coeff_0",0.0032367712904618003
+d_mean__absolute_sum_of_changes,0.0031959873507719123
+"pc_mean__cwt_coefficients__coeff_10__w_20__widths_(2, 5, 10, 20)",0.003169336396391595
+d_norm__time_reversal_asymmetry_statistic__lag_3,0.0031474492051613745
+"d_mean__change_quantiles__f_agg_""mean""__isabs_True__qh_0.8__ql_0.0",0.0031474083113868776
+"sigma__cwt_coefficients__coeff_2__w_20__widths_(2, 5, 10, 20)",0.0030942741364766418
+"sigma__cwt_coefficients__coeff_6__w_20__widths_(2, 5, 10, 20)",0.0030930147450574613
+"loglikelihood__cwt_coefficients__coeff_7__w_20__widths_(2, 5, 10, 20)",0.003057547640389378
+"mhl_mean__cwt_coefficients__coeff_13__w_20__widths_(2, 5, 10, 20)",0.0030361906483458174
+"d_norm__agg_linear_trend__attr_""intercept""__chunk_len_5__f_agg_""min""",0.003017854800631623
+"d_norm__agg_linear_trend__attr_""slope""__chunk_len_10__f_agg_""min""",0.0029860765668797123
+"d_norm__fft_coefficient__attr_""abs""__coeff_7",0.0029855986464651764
+"loglikelihood__cwt_coefficients__coeff_8__w_10__widths_(2, 5, 10, 20)",0.002975027477987992
+d_norm__variance,0.002965382405136695
+"d_mean__fft_aggregated__aggtype_""skew""",0.002894132648212317
+"d_norm__cwt_coefficients__coeff_13__w_10__widths_(2, 5, 10, 20)",0.002860232893160355
+"d_norm__cwt_coefficients__coeff_5__w_20__widths_(2, 5, 10, 20)",0.0028402921217980277
+mhl_norm__median,0.002837402447553079
+"d_mean__change_quantiles__f_agg_""mean""__isabs_True__qh_0.4__ql_0.0",0.0028357617600840877
+"ps_norm__cwt_coefficients__coeff_2__w_10__widths_(2, 5, 10, 20)",0.0028341430049214507
+"d_norm__fft_coefficient__attr_""abs""__coeff_10",0.002821668773874959
+"d_norm__fft_coefficient__attr_""real""__coeff_10",0.002802104735173916
+"d_mean__agg_linear_trend__attr_""slope""__chunk_len_5__f_agg_""min""",0.0027422219552642414
+"d_norm__fft_coefficient__attr_""real""__coeff_9",0.002720886410815657
+d_mean__benford_correlation,0.0026990866989925226
+"d_norm__cwt_coefficients__coeff_13__w_20__widths_(2, 5, 10, 20)",0.0026886721062642925
+mhl_mean__mean,0.002668226173994723
+d_norm__energy_ratio_by_chunks__num_segments_10__segment_focus_0,0.0026487370397351388
+"d_mean__change_quantiles__f_agg_""mean""__isabs_False__qh_0.6__ql_0.0",0.0026442943751520164
+"d_mean__agg_linear_trend__attr_""slope""__chunk_len_10__f_agg_""max""",0.0026223790428391096
+"mhl_norm__cwt_coefficients__coeff_11__w_10__widths_(2, 5, 10, 20)",0.002619574242319943
+d_norm__mean_abs_change,0.0026186525421353145
+"sigma__cwt_coefficients__coeff_11__w_10__widths_(2, 5, 10, 20)",0.002616511455750537
+"d_mean__fft_coefficient__attr_""abs""__coeff_0",0.0026080962558954392
+"d_mean__cwt_coefficients__coeff_5__w_10__widths_(2, 5, 10, 20)",0.002571896231244133
+"pc_norm__cwt_coefficients__coeff_7__w_10__widths_(2, 5, 10, 20)",0.0025635914914690365
+mhl_mean__c3__lag_2,0.0025457283589174866
+"pc_norm__cwt_coefficients__coeff_6__w_10__widths_(2, 5, 10, 20)",0.002521696335503186
+"d_mean__change_quantiles__f_agg_""mean""__isabs_True__qh_1.0__ql_0.0",0.0025046898167677863
+"d_norm__agg_linear_trend__attr_""stderr""__chunk_len_10__f_agg_""min""",0.00250010447312385
+d_norm__cid_ce__normalize_False,0.0024674225644871818
+"mhl_mean__cwt_coefficients__coeff_11__w_10__widths_(2, 5, 10, 20)",0.0024077024701485163
+mhl_norm__abs_energy,0.002404517860537264
+"d_mean__change_quantiles__f_agg_""mean""__isabs_True__qh_1.0__ql_0.2",0.00239439865012773
+"ps_mean__cwt_coefficients__coeff_7__w_20__widths_(2, 5, 10, 20)",0.0023916422226938237
+"pc_mean__cwt_coefficients__coeff_5__w_20__widths_(2, 5, 10, 20)",0.00236399898457345
+d_mean__c3__lag_1,0.00235703524576087
+"d_mean__cwt_coefficients__coeff_4__w_10__widths_(2, 5, 10, 20)",0.002344557464592029
+"d_mean__cwt_coefficients__coeff_12__w_20__widths_(2, 5, 10, 20)",0.002342465400796537
+"ps_mean__cwt_coefficients__coeff_12__w_20__widths_(2, 5, 10, 20)",0.002340857304168333
+"mhl_norm__cwt_coefficients__coeff_10__w_20__widths_(2, 5, 10, 20)",0.0023300895458824673
+sigma__abs_energy,0.0023226448814745396
+"d_norm__cwt_coefficients__coeff_4__w_10__widths_(2, 5, 10, 20)",0.002280074688172854
+"d_norm__fft_coefficient__attr_""imag""__coeff_2",0.002276319546585244
+"d_mean__change_quantiles__f_agg_""mean""__isabs_False__qh_0.4__ql_0.0",0.0022682379792915743
+"mhl_norm__cwt_coefficients__coeff_11__w_20__widths_(2, 5, 10, 20)",0.002264756461785913
+"pc_norm__cwt_coefficients__coeff_2__w_10__widths_(2, 5, 10, 20)",0.0022381099380425766
+"mhl_mean__cwt_coefficients__coeff_7__w_20__widths_(2, 5, 10, 20)",0.002231761508724677
+"d_mean__agg_linear_trend__attr_""slope""__chunk_len_5__f_agg_""max""",0.002226347359214447
+"ps_mean__cwt_coefficients__coeff_10__w_20__widths_(2, 5, 10, 20)",0.0022136459727272705
+"d_mean__cwt_coefficients__coeff_6__w_20__widths_(2, 5, 10, 20)",0.002206855780839096
+"mhl_norm__cwt_coefficients__coeff_7__w_20__widths_(2, 5, 10, 20)",0.0021690150400338806
+"d_mean__cwt_coefficients__coeff_9__w_20__widths_(2, 5, 10, 20)",0.002166920376531874
+mhl_norm__quantile__q_0.7,0.002140690141309142
+"sigma__cwt_coefficients__coeff_10__w_20__widths_(2, 5, 10, 20)",0.0021352864016727915
+"d_norm__change_quantiles__f_agg_""mean""__isabs_False__qh_1.0__ql_0.2",0.002129664737108815
+d_norm__variation_coefficient,0.0021187057486746837
+"sigma__cwt_coefficients__coeff_3__w_20__widths_(2, 5, 10, 20)",0.002114915828726437
+"mhl_mean__cwt_coefficients__coeff_14__w_10__widths_(2, 5, 10, 20)",0.002105751045945557
+"d_norm__cwt_coefficients__coeff_9__w_20__widths_(2, 5, 10, 20)",0.002102446134273076
+"pc_norm__linear_trend__attr_""intercept""",0.002089671193641166
+"d_norm__agg_linear_trend__attr_""intercept""__chunk_len_10__f_agg_""max""",0.002083169724330756
+"mhl_mean__cwt_coefficients__coeff_3__w_20__widths_(2, 5, 10, 20)",0.002077042464455876
+"mhl_mean__cwt_coefficients__coeff_10__w_20__widths_(2, 5, 10, 20)",0.0020685147601020647
+"sigma__cwt_coefficients__coeff_8__w_10__widths_(2, 5, 10, 20)",0.0020384411525059937
+mhl_norm__c3__lag_2,0.0020367050132517666
+mhl_mean__benford_correlation,0.002028668056887389
+d_mean__mean_abs_change,0.0020255682051217028
+loglikelihood__c3__lag_2,0.0020135163659809672
+mhl_mean__quantile__q_0.1,0.002013005967906801
