@@ -26,24 +26,13 @@ DIM = 5
 TEST_IIDS = [6, 7]
 # None includes all available values; otherwise use lists such as [1, 5, 10].
 LOOKAHEAD_COUNTS = [0,10,20]
-MA = True
-# Use default-dataset models for MA results; False uses matching-dataset models.
-models_default = True
 STANDALONE_BOXPLOTS = False
 STANDALONE_ALGORITHMS = ["DE", "MLSL", "PSO", "BFGS", "Non-elitist", "Elitist"]
 
 
-def result_directory_name(dim: int, ma: bool, models_default: bool) -> str:
-    """Match the selector's dataset and model-dataset directory convention."""
-    directory = f"dim_{dim}_ma" if ma else f"dim_{dim}"
-    if ma and models_default:
-        directory += "_models_default"
-    return directory
-
-
 # This module lives in ``src/performance_analysis``.
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-RESULTS_DIR = PROJECT_ROOT / "results" / result_directory_name(DIM, MA, models_default)
+RESULTS_DIR = PROJECT_ROOT / "results" / f"dim_{DIM}"
 PLOT_DIR = PROJECT_ROOT / "plots"
 STATIC_BUDGET = 150
 OUTPUT_FILENAME = "function_wise_lookahead_boxplots_600_static.pdf"
@@ -248,6 +237,9 @@ def plot_all_selector_boxplots(
 
 def save_figure_as_pdf(figure: go.Figure, output_path: Path) -> None:
     """Save one-page vector PDF using Plotly's native Kaleido export."""
+    kaleido_scope = getattr(pio.kaleido, "scope", None)
+    if kaleido_scope is not None:
+        kaleido_scope.mathjax = None
     try:
         figure.write_image(output_path, format="pdf", width=2200, height=2520, scale=1)
     except ValueError as error:
@@ -285,16 +277,10 @@ def plot_function_wise_boxplots(
         if missing_columns:
             raise ValueError(f"Requested plot columns not present in results: {missing_columns}")
 
-    # Plotly < 6 exposed the Kaleido scope here. Plotly 6 removed that public
-    # attribute, so only disable MathJax when the legacy scope is available.
-    kaleido_scope = getattr(pio.kaleido, "scope", None)
-    if kaleido_scope is not None:
-        kaleido_scope.mathjax = None
-
     colours = [TAB20_COLOURS[index % len(TAB20_COLOURS)] for index in range(len(value_columns))]
     dim = DIM if dim is None else dim
     if output_directory is None:
-        dimension_directory = result_directory_name(DIM, MA, models_default)
+        dimension_directory = f"dim_{dim}"
         output_directory = PLOT_DIR / dimension_directory / metric / "log_scale_boxplots"
     output_directory.mkdir(parents=True, exist_ok=True)
     rows = ceil(len(fids) / PLOT_COLUMNS)
@@ -383,6 +369,170 @@ def plot_function_wise_boxplots(
     if output_filename is None:
         counts = "all" if lookahead_counts is None else ','.join(map(str, lookahead_counts))
         output_filename = f"function_wise_boxplots_{metric}_{counts}.pdf"
+    output_path = output_directory / output_filename
+    save_figure_as_pdf(figure, output_path)
+    return output_path
+
+
+def plot_function_dimension_heatmap(
+    metric: str = "regret", *, lookahead_count: int = 0,
+    feature_set: str = "ela_internal_state", dimensions: tuple[int, ...] = (5, 10, 20, 40),
+    output_path: Path | None = None,
+) -> Path:
+    """Plot median paired symmetric differences against the static selector.
+
+    Each cell summarizes matched (fid, iid, rep) runs. Negative values favor
+    lookahead, positive values favor static, and two zeros contribute zero.
+    Hover text gives the 25th and 75th percentiles and the number of runs.
+    """
+    if metric not in {"auc", "regret"}:
+        raise ValueError('metric must be either "auc" or "regret".')
+    if not dimensions or len(set(dimensions)) != len(dimensions):
+        raise ValueError("Provide at least one distinct dimension.")
+    value_column = f"achieved_{metric}"
+    summaries = []
+    for dim in dimensions:
+        dimension_root = PROJECT_ROOT / "results" / f"dim_{dim}"
+        selector_path = dimension_root / metric / feature_set / f"lookahead_{lookahead_count}" / "selector_results.csv"
+        static_path = dimension_root / "static" / metric / feature_set / "selector_results.csv"
+        selector = pd.read_csv(selector_path, usecols=[*KEY_COLUMNS, value_column])
+        static = pd.read_csv(static_path, usecols=[*KEY_COLUMNS, "budget", value_column])
+        static = static.loc[static["budget"] == STATIC_BUDGET, [*KEY_COLUMNS, value_column]]
+        paired = selector.merge(static, on=KEY_COLUMNS, how="outer", suffixes=("_dynamic", "_static"),
+                                validate="one_to_one", indicator=True)
+        if paired.empty or not paired["_merge"].eq("both").all():
+            raise ValueError(f"Run keys do not match between {selector_path} and {static_path}")
+        values = paired[[f"{value_column}_dynamic", f"{value_column}_static"]].apply(
+            pd.to_numeric, errors="raise"
+        ).to_numpy(dtype=float)
+        if not np.isfinite(values).all() or (values < 0).any():
+            raise ValueError(f"Expected finite, nonnegative {metric} values for dimension {dim}.")
+        dynamic, baseline = values.T
+        total = dynamic + baseline
+        paired["difference"] = np.divide(
+            200 * (dynamic - baseline), total, out=np.zeros_like(total), where=total != 0
+        )
+        for fid, group in paired.groupby("fid", sort=True):
+            q1, median, q3 = group["difference"].quantile([0.25, 0.5, 0.75])
+            summaries.append((dim, fid, median, q1, q3, len(group)))
+
+    summary = pd.DataFrame(summaries, columns=["dimension", "fid", "median", "q1", "q3", "n"])
+    fids = sorted(summary["fid"].unique())
+    matrices = [summary.pivot(index="fid", columns="dimension", values=column).reindex(
+        index=fids, columns=dimensions
+    ) for column in ("median", "q1", "q3", "n")]
+    medians, q1, q3, counts = matrices
+    customdata = np.stack([q1.to_numpy(), q3.to_numpy(), counts.to_numpy()], axis=-1)
+    # Repeat each boundary to give each interval a constant color.
+    boundaries = [-200, -100, -50, -20, -5, -1, 1, 5, 20, 50, 100, 200]
+    colours = ["#084594", "#2171b5", "#4292c6", "#6baed6", "#bdd7e7",
+               "#f7f7f7", "#fcbba1", "#fb6a4a", "#ef3b2c", "#cb181d", "#99000d"]
+    colorscale = []
+    for lower, upper, colour in zip(boundaries, boundaries[1:], colours):
+        colorscale.extend([[(lower + 200) / 400, colour], [(upper + 200) / 400, colour]])
+    figure = go.Figure(go.Heatmap(
+        z=medians.to_numpy(), x=list(range(len(dimensions))), y=list(range(len(fids))),
+        zmin=-200, zmax=200, zmid=0,
+        colorscale=colorscale, xgap=2, ygap=2,
+        colorbar={"title": {"text": "Symmetric<br>difference (%)", "font": {"size": 27}},
+                  "tickvals": boundaries, "tickfont": {"size": 24}}, customdata=customdata,
+        hovertemplate=("Median: %{z:.1f}%"
+                       "<br>25th–75th percentile: %{customdata[0]:.1f}% to %{customdata[1]:.1f}%"
+                       "<br>Runs: %{customdata[2]:.0f}<extra></extra>"),
+        hoverongaps=False,
+    ))
+    for row, fid in enumerate(fids):
+        for col, dim in enumerate(dimensions):
+            value = medians.iloc[row, col]
+            if pd.notna(value):
+                lower, upper = q1.iloc[row, col], q3.iloc[row, col]
+                figure.add_annotation(
+                    x=col, y=row, xref="x", yref="y",
+                    text=f"{value:+.1f} [{lower:+.1f}, {upper:+.1f}]",
+                    showarrow=False, font={"color": "white" if abs(value) >= 100 else "black", "size": 25},
+                )
+    figure.update_yaxes(autorange="reversed", title="BBOB function", title_font={"size": 32},
+                        tickfont={"size": 27}, tickmode="array",
+                        tickvals=list(range(len(fids))), ticktext=[f"f{fid}" for fid in fids])
+    figure.update_xaxes(title="Dimension", title_font={"size": 32}, tickfont={"size": 28},
+                        side="top", tickmode="array",
+                        tickvals=list(range(len(dimensions))), ticktext=[str(dim) for dim in dimensions])
+    figure.update_layout(
+        title=f"Median {metric.upper()} difference: lookahead {lookahead_count} vs static B{STATIC_BUDGET} ({feature_set})",
+        title_x=0.5, title_font={"size": 34}, paper_bgcolor="white", plot_bgcolor="white",
+        margin={"l": 150, "r": 180, "t": 170, "b": 80},
+    )
+    if output_path is None:
+        output_path = PLOT_DIR / "function_dimension_heatmaps" / feature_set / f"{metric}_{feature_set}_lookahead_{lookahead_count}.pdf"
+    output_path = Path(output_path)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    save_figure_as_pdf(figure, output_path)
+    return output_path
+
+
+def plot_all_functions_boxplot(
+    results: pd.DataFrame, value_columns: list[str], metric: str,
+    lookahead_counts: list[int] | None = None, *,
+    dim: int | None = None, output_directory: Path | None = None,
+    output_filename: str | None = None,
+) -> Path:
+    """Pool runs across functions into one log-scale box per method.
+
+    Pass data and column names from ``load_plot_data``. As in the function-wise
+    plot, an empty lookahead list selects only VBS, static and Non-elitist;
+    None uses all supplied value columns. Each run has equal weight.
+    """
+    if results.empty:
+        raise ValueError("The result data is empty.")
+    if lookahead_counts is not None:
+        value_columns = [
+            "VBS", *(f"Lookahead {count}" for count in dict.fromkeys(lookahead_counts)),
+            f"Static B{STATIC_BUDGET}", "Non-elitist",
+        ]
+    missing = [column for column in value_columns if column not in results.columns]
+    if missing:
+        raise ValueError(f"Requested plot columns not present in results: {missing}")
+    if not value_columns:
+        raise ValueError("At least one plot column is required.")
+    values = results[value_columns].apply(pd.to_numeric, errors="raise")
+    if not np.isfinite(values.to_numpy()).all() or (values < 0).any().any():
+        raise ValueError("Plot values must be finite and nonnegative.")
+    zero_floor = None
+    if (values == 0).any().any():
+        positive_min = values.where(values > 0).min().min()
+        if pd.isna(positive_min):
+            raise ValueError("At least one positive value is required for a log scale.")
+        zero_floor = positive_min / 10
+        values = values.mask(values == 0, zero_floor)
+
+    dim = DIM if dim is None else dim
+    if output_directory is None:
+        output_directory = PLOT_DIR / f"dim_{dim}" / metric / "log_scale_boxplots"
+    output_directory.mkdir(parents=True, exist_ok=True)
+    figure = go.Figure()
+    for index, value_column in enumerate(value_columns):
+        colour = TAB20_COLOURS[index % len(TAB20_COLOURS)]
+        figure.add_trace(go.Box(
+            y=values[value_column], name=value_column, marker_color=colour,
+            line={"color": "#333333", "width": 1}, fillcolor=colour,
+            opacity=0.85, boxpoints=False, showlegend=False,
+            hovertemplate=f"{value_column}<br>{metric.upper()}: %{{y}}<extra></extra>",
+        ))
+    figure.update_xaxes(categoryorder="array", categoryarray=value_columns, tickangle=35)
+    figure.update_yaxes(title_text=metric.upper(), type="log", showgrid=True,
+                        gridcolor="rgba(0, 0, 0, 0.25)", zeroline=False)
+    figure.update_layout(
+        title=f"Achieved {metric.upper()} across all BBOB functions (dim={dim})",
+        title_x=0.5, paper_bgcolor="white", plot_bgcolor="white", showlegend=False,
+    )
+    if zero_floor is not None:
+        figure.add_annotation(
+            text=f"Zero values displayed at {zero_floor:.3g} on the logarithmic scale",
+            xref="paper", yref="paper", x=0.5, y=1.035, showarrow=False,
+        )
+    if output_filename is None:
+        counts = "all" if lookahead_counts is None else ",".join(map(str, lookahead_counts))
+        output_filename = f"all_functions_boxplot_{metric}_{counts}.pdf"
     output_path = output_directory / output_filename
     save_figure_as_pdf(figure, output_path)
     return output_path
@@ -498,8 +648,8 @@ def plot_run_wise_switching_regrets(
     value_column = f"achieved_{metric}"
     metric_label = "AUC" if metric == "auc" else "regret"
     root = PROJECT_ROOT
-    dimension_directory = f"dim_{dim}_ma" if MA else f"dim_{dim}"
-    result_directory = result_directory_name(dim, MA, models_default)
+    dimension_directory = f"dim_{dim}"
+    result_directory = f"dim_{dim}"
     data_directory = (
         Path(data_directory) if data_directory is not None
         else root / "data" / dimension_directory / "run_data" / f"achieved_{metric}s"
@@ -648,7 +798,7 @@ def plot_a2_distribution_and_switching(
 ) -> list[Path]:
     """Save A2 proportions and switching-budget boxes per function/lookahead.
 
-    Defaults use the current METRIC, DIM, MA and models_default settings.
+    Defaults use the current METRIC and DIM settings.
     ``metric_directory`` and ``output_directory`` allow the function to be
     used for any discovered results combination. None selects all available
     lookaheads; [] produces no plots. All instances and repetitions are pooled
@@ -662,7 +812,7 @@ def plot_a2_distribution_and_switching(
     if metric not in {"auc", "regret"}:
         raise ValueError('metric must be either "regret" or "auc".')
     root = PROJECT_ROOT
-    directory = result_directory_name(dim, MA, models_default)
+    directory = f"dim_{dim}"
     metric_directory = (
         root / "results" / directory / metric
         if metric_directory is None else Path(metric_directory)
@@ -1004,7 +1154,7 @@ def plot_standalone_boxplots() -> None:
     if not directories:
         raise FileNotFoundError(f"No standalone datasets found in {PROJECT_ROOT / 'data'}")
     for directory in directories:
-        match = re.fullmatch(r"dim_(\d+)(?:_ma)?_standalone", directory.name)
+        match = re.fullmatch(r"dim_(\d+)_standalone", directory.name)
         if match is None:
             continue
         dim = int(match.group(1))
@@ -1045,7 +1195,7 @@ def calculate_vbs_choices(
         raise ValueError('metric must be either "auc" or "regret".')
 
     root = PROJECT_ROOT
-    dataset_directory = f"dim_{dim}_ma" if MA else f"dim_{dim}"
+    dataset_directory = f"dim_{dim}"
     metric_directory = (
         Path(data_directory)
         if data_directory is not None
@@ -1121,7 +1271,7 @@ def plot_vbs_distribution_and_switching(
     )
 
     # VBS comes directly from raw outcomes, so model-training provenance is irrelevant.
-    directory = f"dim_{dim}_ma" if MA else f"dim_{dim}"
+    directory = f"dim_{dim}"
     title_directory = directory if title_directory is None else title_directory
     vbs_results_directory = (
         PROJECT_ROOT / "results" / directory / metric
@@ -1280,17 +1430,13 @@ def plot_all_vbs_distributions_and_switching(
     return output_paths
 
 def main() -> None:
-    plot_standalone_boxplots()
-    
-    plot_all_selector_boxplots(include_interpolation=True, include_standard=False)
-    plot_all_a2_distributions_and_switching(
-        LOOKAHEAD_COUNTS, include_interpolation=True, include_standard=False,
-    )
-    plot_all_vbs_distributions_and_switching(
-        include_interpolation=True, include_standard=False,
-    )
-    plot_feature_comparison_boxplots(LOOKAHEAD_COUNTS, interpolation_only=True)
-    
+    for lookahead_count in range(0, 21):
+        for feature_set in ["ela", "internal_state", "ela_internal_state"]:
+            output_path = plot_function_dimension_heatmap(
+                metric="regret", lookahead_count=lookahead_count, feature_set=feature_set,
+                dimensions=(5, 10, 20, 40),
+            )
+            print(f"Saved {output_path}", flush=True)
 
 if __name__ == "__main__":
     main()
