@@ -446,7 +446,7 @@ def _collection_root(dim, standalone):
     """Return the run-data directory for one collection mode."""
     if standalone:
         return Path("data") / f"dim_{dim}_standalone" / "run_data"
-    return Path("data") / f"dim_{dim}_test" / "run_data"
+    return Path("data") / f"dim_{dim}" / "run_data"
 
 
 def _run_standalone_algorithm(problem, algorithm_class, algname, dim, budget,
@@ -739,6 +739,69 @@ def collect_data(a1_budget, dim, algs_to_run=None,
             achieved_regrets, achieved_aucs,
         )
 
+
+def merge_parts(a1_budget: int, algorithm: str, dim: int, suffixes: list[str]) -> Path:
+    """Merge parallel standard-BBOB collection files for one budget and algorithm.
+
+    Check that every requested part exists, sort the merged rows by run
+    identifiers and save the unsuffixed CSVs. Aggregate the ELA computation
+    times into separate text files and retain the original part files.
+    """
+    if not suffixes or any(not suffix for suffix in suffixes) or len(set(suffixes)) != len(suffixes):
+        raise ValueError("Provide a unique, non-empty suffix for every part to merge.")
+
+    root = _collection_root(dim, standalone=False)
+    tag = f"{algorithm}_B{a1_budget}_{dim}D"
+    files = [
+        (root / "achieved_regrets" / f"achieved_regrets_{tag}.csv", ["fid", "iid", "rep"]),
+        (root / "achieved_aucs" / f"achieved_aucs_{tag}.csv", ["fid", "iid", "rep"]),
+    ]
+    if algorithm == "Non-elitist":
+        files += [
+            (root / "ela_features" / tag / "ELA_features.csv", ["fid", "iid", "rep", "ela_budget"]),
+            (
+                root / "internal_state" / f"internal_state_{tag}.csv",
+                ["fid", "iid", "rep", "evaluations", "iteration"],
+            ),
+        ]
+
+    part_paths = {
+        target: [target.with_name(f"{target.stem}{suffix}.csv") for suffix in suffixes]
+        for target, _ in files
+    }
+    for parts in part_paths.values():
+        for part in parts:
+            if not part.exists():
+                raise FileNotFoundError(f"Missing parallel part: {part}")
+
+    for target, sort_columns in files:
+        parts = part_paths[target]
+        merged = (
+            pd.concat([pd.read_csv(part) for part in parts], ignore_index=True)
+            .sort_values(sort_columns)
+            .reset_index(drop=True)
+        )
+        if target.name == "ELA_features.csv":
+            timing_outputs = {
+                "ela_cpu_time_seconds": "ELA_cpu_time_seconds.txt",
+                "ela_wall_time_seconds": "ELA_wall_time_seconds.txt",
+            }
+            missing = set(timing_outputs) - set(merged.columns)
+            if missing:
+                raise ValueError(
+                    f"Timing columns {sorted(missing)!r} were not found in the part files. "
+                    "Run data collection with timing tracking enabled."
+                )
+            for timing_column, output_name in timing_outputs.items():
+                (target.parent / output_name).write_text(f"{merged[timing_column].sum():.9f}\n")
+            merged = merged.drop(columns=list(timing_outputs))
+
+        merged.to_csv(target, index=False)
+        print(f"Merged {len(parts)} parts ({len(merged)} rows) into {target}")
+
+    return root
+
+
 if __name__ == "__main__":
     # Read budget from command line argument, default to 500 if not provided
     if len(sys.argv) > 1:
@@ -755,6 +818,13 @@ if __name__ == "__main__":
         dimension = int(sys.argv[3])
     else:
         dimension = 40
+
+    if len(sys.argv) > 4 and sys.argv[4] == "--merge-suffixes":
+        if len(sys.argv) != 6:
+            raise ValueError("--merge-suffixes requires a comma-separated list of part suffixes")
+        for algorithm in algorithms_to_run:
+            merge_parts(a1_budget, algorithm, dimension, sys.argv[5].split(","))
+        sys.exit(0)
 
     if len(sys.argv) > 4:
         function_ids = [int(fid) for fid in sys.argv[4].split(",")]
@@ -778,8 +848,6 @@ if __name__ == "__main__":
         instance_ids = [int(iid) for iid in sys.argv[7].split(",")]
     else:
         instance_ids = None
-
-    standalone = True
 
     collect_data(
         a1_budget=a1_budget,

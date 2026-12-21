@@ -39,7 +39,7 @@ module load GCCcore/12.2.0
 module load Python/3.10.8
 source "$ENV_PATH/bin/activate"
 
-PYTHONPATH="$WORKDIR/src" python -m internal_state_features.select_internal_state_features "$INPUT_CSV" \\
+PYTHONPATH="$WORKDIR/src" python -m internal_state_features.select_internal_state_features \\
     --dimension "$DIMENSION" \\
     --budget "$BUDGET" \\
     --n-jobs "$CPUS"

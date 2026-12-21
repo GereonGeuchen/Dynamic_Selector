@@ -31,6 +31,9 @@ PYTHONPATH="$WORKDIR/src" python -m data_collection.data_collection "$BUDGET" "$
 EOF
 )
 
+PART_SUFFIXES=$(printf '.part-%s,' {1..24})
+PART_SUFFIXES=${PART_SUFFIXES%,}
+
 MERGE_JOB_ID=$(sbatch --parsable --dependency=afterok:${ARRAY_JOB_ID} <<EOF
 #!/bin/bash
 #SBATCH -A p0027894
@@ -48,7 +51,7 @@ module load GCCcore/12.2.0
 module load Python/3.10.8
 
 source "$ENV_PATH/bin/activate"
-python scripts/merge_data_collection_parts.py "$BUDGET" "$ALGORITHM" "$DIMENSION"
+PYTHONPATH="$WORKDIR/src" python -m data_collection.data_collection "$BUDGET" "$ALGORITHM" "$DIMENSION" --merge-suffixes "$PART_SUFFIXES"
 EOF
 )
 

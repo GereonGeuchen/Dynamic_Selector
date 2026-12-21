@@ -31,7 +31,7 @@ for DIMENSION in "${DIMENSIONS[@]}"; do
             # module load Python/3.10.8
             # source "$ENV_PATH/bin/activate"
             #
-            # PYTHONPATH="$WORKDIR/src" python "$WORKDIR/src/selector.py" --mode train --dimension "$DIMENSION" --metric "$METRIC" --feature-study "$FEATURE_STUDY"
+            # PYTHONPATH="$WORKDIR/src" python -m algorithm_selection.dynamic_selector --mode train --dimension "$DIMENSION" --metric "$METRIC" --feature-study "$FEATURE_STUDY"
             # EOF
             # )
 
@@ -53,7 +53,7 @@ module load GCCcore/12.2.0
 module load Python/3.10.8
 source "$ENV_PATH/bin/activate"
 
-PYTHONPATH="$WORKDIR/src" python "$WORKDIR/src/selector.py" --mode evaluate --dimension "$DIMENSION" --metric "$METRIC" --feature-study "$FEATURE_STUDY" --lookahead-count "$LOOKAHEAD_COUNT"
+PYTHONPATH="$WORKDIR/src" python -m algorithm_selection.dynamic_selector --mode evaluate --dimension "$DIMENSION" --metric "$METRIC" --feature-study "$FEATURE_STUDY" --lookahead-count "$LOOKAHEAD_COUNT"
 EOF
             done
         done

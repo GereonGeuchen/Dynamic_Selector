@@ -30,7 +30,7 @@ cd "$WORKDIR"
 module load GCCcore/12.2.0
 module load Python/3.10.8
 source "$ENV_PATH/bin/activate"
-PYTHONPATH="$WORKDIR/src" python "$WORKDIR/src/static_selection_model.py" --mode train --dimension "$DIMENSION" --metric "$METRIC" --feature-study "$FEATURE_STUDY"
+PYTHONPATH="$WORKDIR/src" python -m algorithm_selection.static_selection_model --mode train --dimension "$DIMENSION" --metric "$METRIC" --feature-study "$FEATURE_STUDY"
 EOF
 )
 
@@ -50,7 +50,7 @@ cd "$WORKDIR"
 module load GCCcore/12.2.0
 module load Python/3.10.8
 source "$ENV_PATH/bin/activate"
-PYTHONPATH="$WORKDIR/src" python "$WORKDIR/src/static_selection_model.py" --mode evaluate --dimension "$DIMENSION" --metric "$METRIC" --feature-study "$FEATURE_STUDY"
+PYTHONPATH="$WORKDIR/src" python -m algorithm_selection.static_selection_model --mode evaluate --dimension "$DIMENSION" --metric "$METRIC" --feature-study "$FEATURE_STUDY"
 EOF
         done
     done
