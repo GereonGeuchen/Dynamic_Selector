@@ -12,7 +12,7 @@ from tsfresh import extract_features
 from internal_state_features.internal_state_imputation import apply_imputation
 from tqdm.auto import tqdm
 
-import selector as selector_module
+from algorithm_selection import dynamic_selector as selector_module
 from data_collection.interpolation_data_collection import (
     achieved_metric_path,
     default_specs,
@@ -236,7 +236,8 @@ def load_cached_interpolation_internal_state_features(
     if not cache_path.exists():
         raise FileNotFoundError(
             f"Interpolation internal-state cache is missing: {cache_path}. "
-            "Run interpolation_evaluate with --prepare-internal-state-features first."
+            "Run algorithm_selection.interpolation_evaluate with "
+            "--prepare-internal-state-features first."
         )
     return pd.read_csv(cache_path)
 

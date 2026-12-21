@@ -16,8 +16,8 @@ import pandas as pd
 from sklearn.preprocessing import MinMaxScaler
 from tqdm.auto import tqdm
 
-import interpolation_evaluate
-import selector
+from algorithm_selection import interpolation_evaluate
+from algorithm_selection import dynamic_selector as selector
 
 
 ALGORITHMS = [*selector.A2_ALGORITHMS, selector.NO_SWITCH_ALGORITHM]
