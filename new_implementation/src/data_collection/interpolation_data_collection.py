@@ -1,8 +1,8 @@
 """Collect selector-test data on two-function BBOB affine interpolations.
 
-This is intentionally separate from :mod:`data_collection`: it reuses that
-module's stable optimisation and ELA routines but writes exclusively below
-``data/dim_<D>_interpolation``.
+Reuse the standard BBOB optimisation and ELA routines. Store switched runs
+under data/dim_<D>_interpolation and standalone runs under
+data/dim_<D>_interpolation_standalone.
 """
 
 from __future__ import annotations
@@ -52,6 +52,7 @@ TEST_IIDS = (6, 7)
 
 @dataclass(frozen=True)
 class InterpolationSpec:
+    """Represent a BBOB function pair, mixture weight and unique internal IOH ID."""
     fid_a: int
     fid_b: int
     alpha: float
@@ -59,13 +60,16 @@ class InterpolationSpec:
 
     @property
     def alpha_b(self) -> float:
+        """Return the complementary weight for the second BBOB function."""
         return 1.0 - self.alpha
 
     @property
     def experiment_id(self) -> str:
+        """Return the interpolation identifier used in raw evaluation directory names."""
         return f"F{self.fid_a:02d}_F{self.fid_b:02d}_a{round(100 * self.alpha):03d}"
 
     def metadata(self) -> dict:
+        """Return the function pair and mixture weight recorded in the output CSVs."""
         return {
             "fid_a": self.fid_a,
             "fid_b": self.fid_b,
@@ -74,7 +78,7 @@ class InterpolationSpec:
 
 
 def default_specs() -> list[InterpolationSpec]:
-    """Return every configured pair/interpolation combination."""
+    """Enumerate the configured function pairs and weights with stable one-based internal IDs."""
     return [
         InterpolationSpec(fid_a, fid_b, alpha, internal_fid)
         for internal_fid, (fid_a, fid_b, alpha) in enumerate(
@@ -85,7 +89,10 @@ def default_specs() -> list[InterpolationSpec]:
 
 
 def selected_specs(interpolation_ids=None) -> list[InterpolationSpec]:
-    """Select fixed mixtures by their stable, one-based interpolation IDs."""
+    """Return all configured interpolations or those with the requested internal IDs.
+
+    Validate that the requested IDs are within the configured one-based grid.
+    """
     all_specs = default_specs()
     if interpolation_ids is None:
         return all_specs
@@ -113,15 +120,22 @@ def selected_specs(interpolation_ids=None) -> list[InterpolationSpec]:
 # Merged CSVs use the same paths without the part suffix.
 
 
-def interpolation_run_data_path(dim: int, standalone: bool = False) -> Path:
+def interpolation_run_data_path(
+    dim: int,
+    standalone: bool = False,
+    *,
+    data_path: str | Path = "data",
+) -> Path:
+    """Return the run-data directory for the requested dimension and collection mode."""
     directory = (
         f"dim_{dim}_interpolation_standalone"
         if standalone else f"dim_{dim}_interpolation"
     )
-    return Path("data") / directory / "run_data"
+    return Path(data_path) / directory / "run_data"
 
 
 def run_name(algorithm: str, a1_budget: int, dim: int) -> str:
+    """Return the algorithm, switching budget and dimension portion of artifact names."""
     return f"{algorithm}_B{a1_budget}_{dim}D"
 
 
@@ -132,6 +146,7 @@ def raw_evaluations_path(
     dim: int,
     experiment_id: str,
 ) -> Path:
+    """Return the IOH logger directory for one interpolation and algorithm run configuration."""
     return root / "raw_evaluations" / run_name(algorithm, a1_budget, dim) / experiment_id
 
 
@@ -142,6 +157,7 @@ def ela_features_path(
     dim: int,
     suffix: str = "",
 ) -> Path:
+    """Return the ELA feature CSV path, including any parallel-job suffix."""
     return root / "ela_features" / run_name(algorithm, a1_budget, dim) / f"ELA_features{suffix}.csv"
 
 
@@ -152,6 +168,7 @@ def internal_state_path(
     dim: int,
     suffix: str = "",
 ) -> Path:
+    """Return the recorded internal-state CSV path, including any parallel-job suffix."""
     return (
         root / "internal_state"
         / f"internal_state_{run_name(algorithm, a1_budget, dim)}{suffix}.csv"
@@ -166,6 +183,7 @@ def achieved_metric_path(
     metric: str,
     suffix: str = "",
 ) -> Path:
+    """Return the achieved regret or AUC CSV path, including any parallel-job suffix."""
     return (
         root / f"achieved_{metric}s"
         / f"achieved_{metric}s_{run_name(algorithm, a1_budget, dim)}{suffix}.csv"
@@ -179,7 +197,12 @@ def collection_csv_paths(
     dim: int,
     suffix: str = "",
 ) -> dict[str, Path]:
-    """Return the collection CSV paths for one algorithm, keyed by file type."""
+    """Return the collection CSV paths for one algorithm, keyed by file type.
+
+    Include ELA and internal-state paths for Non-elitist, and regret and AUC
+    paths for every algorithm. Used to match parallel part files to their merged
+    outputs.
+    """
     paths = {}
     if algorithm == "Non-elitist":
         paths["ela"] = ela_features_path(root, algorithm, a1_budget, dim, suffix)
@@ -195,6 +218,7 @@ def collection_csv_paths(
 
 
 def pair_weights(spec: InterpolationSpec) -> list[float]:
+    """Construct the 24-element ManyAffine weight vector for the two selected functions."""
     weights = [0.0] * 24
     weights[spec.fid_a - 1] = spec.alpha
     weights[spec.fid_b - 1] = spec.alpha_b
@@ -202,7 +226,11 @@ def pair_weights(spec: InterpolationSpec) -> list[float]:
 
 
 def create_interpolation_problem(spec: InterpolationSpec, iid: int, dim: int):
-    """Create a mixture whose optimum location interpolates the endpoints."""
+    """Create a ManyAffine interpolation for one IID and dimension.
+
+    Use the weighted combination of the two BBOB optimum locations as the new
+    optimum location, set the two mixture weights, and assign the internal IOH ID.
+    """
     endpoint_a = ioh.get_problem(spec.fid_a, iid, dim, ioh.ProblemClass.BBOB)
     endpoint_b = ioh.get_problem(spec.fid_b, iid, dim, ioh.ProblemClass.BBOB)
     xopt = (
@@ -224,12 +252,14 @@ class InterpolationProblemWrapper:
     """IOH wrapper compatible with the established collection routines."""
 
     def __init__(self, problem):
+        """Initialise the wrapped IOH problem and evaluation histories."""
         self.problem = problem
         self.function_evals = {}
         self.best_so_far_evals = {}
         self.best_eval_so_far = np.inf
 
     def __call__(self, x):
+        """Evaluate a point and record its objective value and the best-so-far value."""
         y = self.problem(x)
         self.best_eval_so_far = min(self.best_eval_so_far, y)
         evaluation = self.problem.state.evaluations
@@ -238,12 +268,14 @@ class InterpolationProblemWrapper:
         return y
 
     def reset(self):
+        """Reset the IOH problem and clear the histories before the next repetition."""
         self.problem.reset()
         self.function_evals = {}
         self.best_so_far_evals = {}
         self.best_eval_so_far = np.inf
 
     def __getattr__(self, name):
+        """Forward other attribute accesses to the wrapped IOH problem."""
         return getattr(self.problem, name)
 
 
@@ -253,6 +285,11 @@ class InterpolationProblemWrapper:
 
 
 def _metrics_frame(values: dict, column: str, specs_by_fid: dict[int, InterpolationSpec]):
+    """Convert one algorithm's performance records into an output DataFrame.
+
+    Use the internal FID in each dictionary key to recover the interpolation
+    metadata (fid_a, fid_b, alpha). Use column as the metric's output column name.
+    """
     rows = []
     for (internal_fid, iid, rep, a1_budget, algname), value in values.items():
         row = {
@@ -278,7 +315,20 @@ def collect_interpolations(
     interpolation_ids=None,
     standalone: bool = False,
 ) -> Path:
-    """Run selected fixed interpolations, normally IIDs 6 and 7."""
+    """Collect optimisation results and features for the selected interpolations.
+
+    By default, run all 50 interpolations on IIDs 6 and 7 with 20 repetitions
+    and 1000 total evaluations. In switched mode, a1_budget determines when
+    A1 switches to the chosen A2 algorithm. At the total budget, run only the
+    Non-elitist no-switch baseline and collect ELA features at 50-evaluation
+    checkpoints and raw internal states.
+
+    In standalone mode, run each requested algorithm directly for the full
+    budget and label the metrics with B0. interpolation_ids selects a subset
+    of the grid, and output_suffix distinguishes parallel collection jobs.
+
+    Save the resulting CSV files and return the run-data directory.
+    """
     if standalone:
         a1_budget = 0
     elif not 0 < a1_budget <= total_budget:
@@ -403,11 +453,12 @@ def collect_interpolations(
 
 
 def merge_parts(dim: int, a1_budget: int, algorithms: list[str], suffixes: list[str]) -> Path:
-    """Merge parallel-job CSV parts into the filenames used by the evaluator.
+    """Merge parallel-job CSV files for the requested dimension, budget and algorithms.
 
-    ``suffixes`` must name every parallel part exactly once (for example,
-    ``.part-0,.part-1,...``).  This operation only creates the unsuffixed
-    combined files; individual part files are retained.
+    For each algorithm, check that all part files for each supplied suffix exist,
+    then concatenate their rows by file type. Reorder ELA and internal-state
+    metadata columns before saving the unsuffixed CSVs. Retain the individual
+    part files and return the run-data directory.
     """
     if not suffixes or any(not suffix for suffix in suffixes):
         raise ValueError("Provide one non-empty suffix for every part to merge.")
@@ -465,6 +516,7 @@ def merge_parts(dim: int, a1_budget: int, algorithms: list[str], suffixes: list[
 
 
 def main() -> None:
+    """Parse command-line arguments and dispatch to collection or parallel-part merging."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "a1_budget",

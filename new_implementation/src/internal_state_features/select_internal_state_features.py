@@ -4,7 +4,7 @@
 Example
 -------
 PYTHONPATH=src python -m internal_state_features.select_internal_state_features \
-    data/dim_40/run_data/internal_state/internal_state_Non-elitist_B1000_40D.csv \
+    --dimension 40 \
     --budget 500
 
 The input must contain one row per CMA-ES iteration and the identifiers
@@ -20,12 +20,21 @@ from __future__ import annotations
 
 import argparse
 from pathlib import Path
-import numpy as np
 
+import numpy as np
 import pandas as pd
 from sklearn.ensemble import RandomForestClassifier
 from tsfresh import extract_features
-from internal_state_features.internal_state_imputation import fit_imputation, apply_imputation
+
+from internal_state_features.internal_state_imputation import (
+    fit_imputation,
+    apply_imputation,
+)
+
+
+# -----------------------------------------------------------------------------
+# Configuration
+# -----------------------------------------------------------------------------
 
 
 # The ten state channels described in the experiment: step size, summaries of
@@ -47,41 +56,51 @@ DEFAULT_CHANNELS = (
 IDENTIFIER_COLUMNS = ("fid", "iid", "rep")
 
 
-def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("input_csv", type=Path)
-    parser.add_argument("--dimension", type=int, default=40,
-                        help="Problem dimension used to choose the default output directory.")
-    parser.add_argument("--budget", type=int, required=True,
-                        help="Include states through the first observation with evaluations >= this value.")
-    parser.add_argument("--output-dir", type=Path, default=None)
-    parser.add_argument(
-        "--selected-features-file", type=Path,
-        help=("CSV produced by a normal-experiment run's selected_features directory. "
-              "When supplied, retain exactly these tsfresh columns instead of "
-              "fitting a new Random-Forest feature selector."),
+# -----------------------------------------------------------------------------
+# Path handling
+# -----------------------------------------------------------------------------
+
+
+def resolve_paths(
+    dimension: int,
+    budget: int,
+    output_dir: Path | None,
+) -> tuple[Path, Path, str]:
+    """Resolve the input CSV, output directory and budget-specific filename suffix.
+
+    Read the B1000 Non-elitist CMA-ES trajectory for the requested dimension.
+    By default, write derived files under the matching training_data directory.
+    An explicit output_dir overrides this destination.
+    """
+    input_csv = (
+        Path("data") / f"dim_{dimension}" / "run_data" / "internal_state"
+        / f"internal_state_Non-elitist_B1000_{dimension}D.csv"
     )
-    parser.add_argument("--threshold", type=float, default=2e-3,
-                        help="Keep Random-Forest importances strictly above this value.")
-    parser.add_argument("--n-jobs", type=int, default=1)
-    parser.add_argument("--random-state", type=int, default=42)
-    parser.add_argument(
-        "--selection-iids",
-        type=int,
-        nargs="+",
-        default=[1, 2, 3, 4, 5],
-        help="IIDs used to fit the feature-selection Random Forest (default: 1 2 3 4 5).",
+    output_dir = output_dir or (
+        Path("data") / f"dim_{dimension}" / "training_data" / "internal_state_features"
     )
-    parser.add_argument("--save-series", action="store_true",
-                        help="Save the budget-truncated table passed to tsfresh as truncated_series.csv.")
-    parser.add_argument("--channels", nargs="+", default=list(DEFAULT_CHANNELS),
-                        help="State columns for tsfresh extraction (default: the 10-vector).")
-    return parser.parse_args()
+    return input_csv, output_dir, f"_B{budget}"
+
+
+# -----------------------------------------------------------------------------
+# Feature preparation and selection
+# -----------------------------------------------------------------------------
 
 
 def prepare_time_series(
-    states: pd.DataFrame, budget: int, channels: list[str]
+    states: pd.DataFrame,
+    budget: int,
+    channels: list[str],
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Prepare budget-truncated CMA-ES trajectories for tsfresh extraction.
+
+    Group states by (fid, iid, rep), sort each trajectory by evaluation and
+    iteration, and retain observations through the first state reaching or
+    exceeding the budget. Retain the complete trajectory if it ends earlier.
+    Require at least two observations per run.
+
+    Return the selected state channels and a run-indexed metadata table.
+    """
     required = set(IDENTIFIER_COLUMNS) | {"evaluations"} | set(channels)
     missing = sorted(required - set(states.columns))
     if missing:
@@ -95,6 +114,7 @@ def prepare_time_series(
     # and the first one that reaches or passes the requested evaluation budget.
     # A run that never reaches the budget is retained in full.
     def cutoff_evaluation(run: pd.DataFrame) -> int:
+        """Return the evaluation count at which to truncate the run."""
         reached = run.loc[run["evaluations"] >= budget, "evaluations"]
         return reached.iloc[0] if not reached.empty else run["evaluations"].iloc[-1]
 
@@ -112,22 +132,165 @@ def prepare_time_series(
     return states[["run_id", "evaluations", *channels]], metadata
 
 
+def impute_features(
+    features: pd.DataFrame,
+    selection_mask: pd.Series,
+    output_dir: Path,
+    output_suffix: str,
+) -> pd.DataFrame:
+    """Fit and save imputation statistics using the training-instance mask.
+
+    The statistics contain the finite minimum, maximum and median for every
+    extracted feature. Apply them to all training and test rows and return
+    the imputed feature matrix. Interpolation evaluation reuses the saved CSV.
+    """
+    stats_path = output_dir / "imputation" / f"imputation{output_suffix}.csv"
+    statistics = fit_imputation(features.loc[selection_mask])
+    stats_path.parent.mkdir(parents=True, exist_ok=True)
+    statistics.to_csv(stats_path)
+    return apply_imputation(features, statistics)
+
+
+def select_features(
+    features: pd.DataFrame,
+    metadata: pd.DataFrame,
+    selection_mask: pd.Series,
+    threshold: float,
+    n_jobs: int,
+    random_state: int,
+) -> tuple[pd.Index, pd.Series]:
+    """Select tsfresh features using a Random Forest trained on function IDs.
+
+    Fit the classifier on the rows identified by selection_mask. Sort all
+    feature importances in descending order and retain features with importance
+    strictly above the threshold.
+
+    Return the selected feature names and the importances of all features.
+    """
+    classifier = RandomForestClassifier(
+        n_jobs=n_jobs,
+        class_weight="balanced",
+        max_depth=5,
+        random_state=random_state,
+    )
+    classifier.fit(features.loc[selection_mask], metadata.loc[selection_mask, "fid"])
+    importances = pd.Series(
+        classifier.feature_importances_, index=features.columns, name="importance"
+    ).sort_values(ascending=False)
+    selected_names = importances.index[importances > threshold]
+
+    return selected_names, importances
+
+
+def save_selected_features(
+    features: pd.DataFrame,
+    metadata: pd.DataFrame,
+    selected_names: pd.Index,
+    importances: pd.Series,
+    output_dir: Path,
+    output_suffix: str,
+) -> None:
+    """Save the feature-selection outputs for the requested dimension and budget.
+
+    Write the importances of all features, the names and importances of the
+    selected features, and a matrix containing selected features for every
+    run with (fid, iid, rep) identifiers. The selector loads the matrix, and
+    interpolation evaluation loads the selected feature names.
+    """
+    importances_dir = output_dir / "feature_importances"
+    selected_features_dir = output_dir / "selected_features"
+    feature_matrices_dir = output_dir / "feature_matrices"
+    for directory in (importances_dir, selected_features_dir, feature_matrices_dir):
+        directory.mkdir(parents=True, exist_ok=True)
+    importances.rename_axis("feature").reset_index().to_csv(
+        importances_dir / f"feature_importances{output_suffix}.csv", index=False
+    )
+    pd.DataFrame(
+        {
+            "feature": selected_names,
+            "importance": importances.reindex(selected_names).to_numpy(),
+        }
+    ).to_csv(
+        selected_features_dir / f"selected_features{output_suffix}.csv",
+        index=False,
+    )
+    selected = features.loc[:, selected_names].copy()
+    for column in reversed(IDENTIFIER_COLUMNS):
+        selected.insert(0, column, metadata[column].to_numpy())
+    selected.to_csv(
+        feature_matrices_dir / f"selected_feature_matrix{output_suffix}.csv", index=False
+    )
+
+
+# -----------------------------------------------------------------------------
+# Command-line interface
+# -----------------------------------------------------------------------------
+
+
+def parse_args() -> argparse.Namespace:
+    """Parse the configuration for feature extraction and selection."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--dimension",
+        type=int,
+        default=40,
+        help="Problem dimension used to choose the default input and output paths.",
+    )
+    parser.add_argument(
+        "--budget",
+        type=int,
+        required=True,
+        help="Include states through the first observation with evaluations >= this value.",
+    )
+    parser.add_argument("--output-dir", type=Path, default=None)
+    parser.add_argument(
+        "--threshold",
+        type=float,
+        default=2e-3,
+        help="Keep Random-Forest importances strictly above this value.",
+    )
+    parser.add_argument("--n-jobs", type=int, default=1)
+    parser.add_argument("--random-state", type=int, default=42)
+    parser.add_argument(
+        "--selection-iids",
+        type=int,
+        nargs="+",
+        default=[1, 2, 3, 4, 5],
+        help="IIDs used to fit the feature-selection Random Forest (default: 1 2 3 4 5).",
+    )
+    parser.add_argument(
+        "--save-series",
+        action="store_true",
+        help="Save the budget-truncated table passed to tsfresh as truncated_series.csv.",
+    )
+    parser.add_argument(
+        "--channels",
+        nargs="+",
+        default=list(DEFAULT_CHANNELS),
+        help="State columns for tsfresh extraction (default: the 10-vector).",
+    )
+    return parser.parse_args()
+
+
 def main() -> None:
+    """Extract, impute, select and save the internal-state features for one budget."""
     args = parse_args()
     if args.budget <= 0:
         raise ValueError("--budget must be positive")
 
-    states = pd.read_csv(args.input_csv)
-    series, metadata = prepare_time_series(states, args.budget, args.channels)
-    output_dir = args.output_dir or (
-        Path("data") / f"dim_{args.dimension}" / "training_data" / "internal_state_features"
+    input_csv, output_dir, output_suffix = resolve_paths(
+        args.dimension, args.budget, args.output_dir
     )
-    output_suffix = f"_B{args.budget}"
+    states = pd.read_csv(input_csv)
+    series, metadata = prepare_time_series(states, args.budget, args.channels)
+
     if args.save_series:
         series_dir = output_dir / "truncated_series"
         series_dir.mkdir(parents=True, exist_ok=True)
         series.to_csv(series_dir / f"truncated_series{output_suffix}.csv", index=False)
-        metadata.reset_index().to_csv(series_dir / f"series_metadata{output_suffix}.csv", index=False)
+        metadata.reset_index().to_csv(
+            series_dir / f"series_metadata{output_suffix}.csv", index=False
+        )
 
     features = extract_features(
         series,
@@ -143,41 +306,28 @@ def main() -> None:
     selection_mask = metadata["iid"].isin(args.selection_iids)
     if not selection_mask.any():
         raise ValueError("None of the requested selection IIDs are present")
-    stats_path = output_dir / "imputation" / f"imputation{output_suffix}.csv"
-    if args.selected_features_file:
-        source_stats = args.selected_features_file.parent.parent / "imputation" / f"imputation{output_suffix}.csv"
-        statistics = pd.read_csv(source_stats, index_col="feature")
-    else:
-        statistics = fit_imputation(features.loc[selection_mask])
-    stats_path.parent.mkdir(parents=True, exist_ok=True)
-    statistics.to_csv(stats_path)
-    features = apply_imputation(features, statistics)
 
-    if args.selected_features_file:
-        selected_names = pd.read_csv(args.selected_features_file)["feature"]
-        missing_features = selected_names[~selected_names.isin(features.columns)]
-        if not missing_features.empty:
-            raise ValueError(f"Selected features not produced: {missing_features.iloc[:5].tolist()}")
-        importances = pd.Series(index=selected_names, dtype=float, name="importance")
-    else:
-        classifier = RandomForestClassifier(n_jobs=args.n_jobs, class_weight="balanced", max_depth=5, random_state=args.random_state)
-        classifier.fit(features.loc[selection_mask], metadata.loc[selection_mask, "fid"])
-        importances = pd.Series(classifier.feature_importances_, index=features.columns, name="importance").sort_values(ascending=False)
-        selected_names = importances.index[importances > args.threshold]
-
-    importances_dir = output_dir / "feature_importances"
-    selected_features_dir = output_dir / "selected_features"
-    feature_matrices_dir = output_dir / "feature_matrices"
-    for directory in (importances_dir, selected_features_dir, feature_matrices_dir):
-        directory.mkdir(parents=True, exist_ok=True)
-    if not args.selected_features_file:
-        importances.rename_axis("feature").reset_index().to_csv(importances_dir / f"feature_importances{output_suffix}.csv", index=False)
-    pd.DataFrame({"feature": selected_names, "importance": importances.reindex(selected_names).to_numpy()}).to_csv(selected_features_dir / f"selected_features{output_suffix}.csv", index=False)
-    selected = features.loc[:, selected_names].copy()
-    for column in reversed(IDENTIFIER_COLUMNS):
-        selected.insert(0, column, metadata[column].to_numpy())
-    selected.to_csv(feature_matrices_dir / f"selected_feature_matrix{output_suffix}.csv", index=False)
+    features = impute_features(
+        features, selection_mask, output_dir, output_suffix
+    )
+    selected_names, importances = select_features(
+        features,
+        metadata,
+        selection_mask,
+        args.threshold,
+        args.n_jobs,
+        args.random_state,
+    )
+    save_selected_features(
+        features,
+        metadata,
+        selected_names,
+        importances,
+        output_dir,
+        output_suffix,
+    )
     print(f"Selected {len(selected_names)} features; wrote results to {output_dir}")
+
 
 if __name__ == "__main__":
     main()
