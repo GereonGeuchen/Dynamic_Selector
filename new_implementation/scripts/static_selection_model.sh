@@ -7,7 +7,7 @@ ENV_PATH="/home/p0027894/Dynamic_Selector/envs/dynamic_selector_venv"
 WORKDIR="/hpcwork/p0027894/Dynamic_Selector/new_implementation"
 DIMENSIONS=(5 10 20 40)
 METRICS=(regret auc)
-FEATURE_STUDIES=(ela internal_state ela_internal_state)
+FEATURE_STUDIES=(internal_state ela_internal_state)
 
 mkdir -p "$WORKDIR/logs"
 

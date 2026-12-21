@@ -22,6 +22,7 @@ from data_collection.data_collection import (
     TrackedParameters,
     TrackedParameters_switchAlgo,
     _record_performance,
+    _run_standalone_algorithm,
     _run_switched_algorithm,
     calculate_ela_features,
     safe_df_to_csv,
@@ -159,40 +160,46 @@ def selected_specs(interpolation_ids=None) -> list[InterpolationSpec]:
 def collect_interpolations(a1_budget: int, dim: int, algs_to_run=None,
                            iids=TEST_IIDS, repetitions: int = 20,
                            total_budget: int = 1000, output_suffix: str = "",
-                           interpolation_ids=None) -> Path:
+                           interpolation_ids=None, standalone: bool = False) -> Path:
     """Run selected fixed interpolations, normally IIDs 6 and 7."""
-    if not 0 < a1_budget <= total_budget:
+    if standalone:
+        a1_budget = 0
+    elif not 0 < a1_budget <= total_budget:
         raise ValueError("a1_budget must be in (0, total_budget].")
     specs = selected_specs(interpolation_ids)
     if len({spec.internal_fid for spec in specs}) != len(specs):
         raise ValueError("Each interpolation spec needs a unique internal_fid.")
     algorithms = DEFAULT_ALGORITHMS if algs_to_run is None else tuple(algs_to_run)
-    root = Path("data") / f"dim_{dim}_interpolation" / "run_data"
+    root = (
+        Path("data") / f"dim_{dim}_interpolation_standalone" / "run_data"
+        if standalone
+        else Path("data") / f"dim_{dim}_interpolation" / "run_data"
+    )
     specs_by_fid = {spec.internal_fid: spec for spec in specs}
     trigger = ioh.logger.trigger.OnImprovement()
 
     for algorithm_class, algname in ALGORITHM_SPECS:
         if algname not in algorithms:
             continue
-        if algname == "Non-elitist" and a1_budget != total_budget:
+        if not standalone and algname == "Non-elitist" and a1_budget != total_budget:
             continue
-        if algname != "Non-elitist" and a1_budget == total_budget:
+        if not standalone and algname != "Non-elitist" and a1_budget == total_budget:
             continue
 
-        run_tag = f"B{a1_budget}"
+        run_tag = "B0" if standalone else f"B{a1_budget}"
         regrets, aucs = {}, {}
         ela_rows = []
         ela_folder = root / "ela_features" / f"{algname}_{run_tag}_{dim}D"
         ela_filename = f"ELA_features{output_suffix}.csv"
         ela_path = ela_folder / ela_filename
-        if algname == "Non-elitist" and ela_path.exists():
+        if not standalone and algname == "Non-elitist" and ela_path.exists():
             os.remove(ela_path)
         params_folder = root / "internal_state"
         params_filename = (
             f"internal_state_{algname}_{run_tag}_{dim}D{output_suffix}.csv"
         )
         params_path = params_folder / params_filename
-        if algname == "Non-elitist" and params_path.exists():
+        if not standalone and algname == "Non-elitist" and params_path.exists():
             os.remove(params_path)
 
         for spec in specs:
@@ -202,7 +209,7 @@ def collect_interpolations(a1_budget: int, dim: int, algs_to_run=None,
                 algorithm_name=algname,
                 store_positions=True,
             )
-            tracked = (TrackedParameters() if algname == "Non-elitist"
+            tracked = (TrackedParameters() if algname == "Non-elitist" and not standalone
                        else TrackedParameters_switchAlgo())
             logger.watch(tracked, [field.name for field in fields(tracked)])
             spec_param_rows = []
@@ -215,14 +222,19 @@ def collect_interpolations(a1_budget: int, dim: int, algs_to_run=None,
                     tracked.rep, tracked.iid = rep, iid
                     print(f"Running {spec.experiment_id}: iid {iid}, rep {rep}, {algname}, B{a1_budget}")
                     np.random.seed(rep)
-                    parameter_history = _run_switched_algorithm(
-                        problem, algorithm_class, algname, a1_budget, dim,
-                        total_budget, tracked,
-                    )
+                    if standalone:
+                        parameter_history = _run_standalone_algorithm(
+                            problem, algorithm_class, algname, dim, total_budget, tracked,
+                        )
+                    else:
+                        parameter_history = _run_switched_algorithm(
+                            problem, algorithm_class, algname, a1_budget, dim,
+                            total_budget, tracked,
+                        )
                     for state in parameter_history:
                         state.update(spec.metadata())
                     spec_param_rows.extend(parameter_history)
-                    if algname == "Non-elitist":
+                    if algname == "Non-elitist" and not standalone:
                         for budget in range(50, total_budget + 1, 50):
                             evaluations = {key: value for key, value in problem.function_evals.items() if key <= budget}
                             row = calculate_ela_features(evaluations, spec.internal_fid, iid, rep, a1_budget, dim, algname)
@@ -325,7 +337,7 @@ def merge_parts(dim: int, a1_budget: int, algorithms: list[str], suffixes: list[
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("a1_budget", type=int, nargs="?", help="A1 switch budget to collect or merge.")
+    parser.add_argument("a1_budget", type=int, nargs="?", help="A1 switch budget to collect or merge (0 in standalone mode).")
     parser.add_argument("--dimension", type=int, default=40)
     parser.add_argument("--algorithms", default=",".join(DEFAULT_ALGORITHMS))
     parser.add_argument("--repetitions", type=int, default=20)
@@ -337,16 +349,18 @@ def main() -> None:
         help="Comma-separated one-based IDs from the configured interpolation grid.",
     )
     parser.add_argument("--merge-suffixes", help="Comma-separated part suffixes to merge instead of collecting.")
+    parser.add_argument("--standalone", action="store_true", help="Run each algorithm from its native initial state and save metrics with B0.")
     args = parser.parse_args()
-    if args.a1_budget is None:
+    if args.a1_budget is None and not args.standalone:
         parser.error("a1_budget is required")
     if args.merge_suffixes:
         print(merge_parts(args.dimension, args.a1_budget, args.algorithms.split(","), args.merge_suffixes.split(",")))
         return
-    collect_interpolations(args.a1_budget, args.dimension, args.algorithms.split(","),
+    collect_interpolations(args.a1_budget or 0, args.dimension, args.algorithms.split(","),
                            repetitions=args.repetitions, total_budget=args.total_budget,
                            output_suffix=args.suffix,
-                           interpolation_ids=[int(index) for index in args.interpolation_ids.split(",")])
+                           interpolation_ids=[int(index) for index in args.interpolation_ids.split(",")],
+                           standalone=args.standalone)
 
 
 if __name__ == "__main__":

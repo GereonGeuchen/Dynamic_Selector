@@ -10,7 +10,7 @@ METRICS=(regret auc)
 
 mkdir -p "$WORKDIR/logs"
 
-FEATURE_STUDIES=(ela internal_state ela_internal_state)
+FEATURE_STUDIES=(internal_state ela_internal_state)
 INTERNAL_STATE_BUDGETS=$(seq 50 50 950)
 
 for DIMENSION in "${DIMENSIONS[@]}"; do
@@ -27,7 +27,7 @@ for DIMENSION in "${DIMENSIONS[@]}"; do
 #SBATCH --error=${WORKDIR}/logs/interpolation_features_B${BUDGET}_D${DIMENSION}_%j.err
 #SBATCH --time=12:00:00
 #SBATCH --mem=20G
-#SBATCH --partition=c25ms
+#SBATCH --partition=c23ms
 #SBATCH --cpus-per-task=12
 
 set -euo pipefail
@@ -58,7 +58,7 @@ EOF
 #SBATCH --error=${WORKDIR}/logs/interpolation_eval_${FEATURE_STUDY}_L${LOOKAHEAD_COUNT}_D${DIMENSION}_${METRIC}_%j.err
 #SBATCH --time=12:00:00
 #SBATCH --mem=16G
-#SBATCH --partition=c25ms
+#SBATCH --partition=c23ms
 #SBATCH --cpus-per-task=1
 
 set -euo pipefail
@@ -87,7 +87,7 @@ EOF
 #SBATCH --error=${WORKDIR}/logs/interpolation_static_eval_D${DIMENSION}_${METRIC}_${FEATURE_STUDY}_%j.err
 #SBATCH --time=12:00:00
 #SBATCH --mem=16G
-#SBATCH --partition=c25ms
+#SBATCH --partition=c23ms
 #SBATCH --cpus-per-task=8
 
 set -euo pipefail

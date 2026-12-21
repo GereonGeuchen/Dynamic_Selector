@@ -30,7 +30,7 @@ for DIMENSION in "${DIMENSIONS[@]}"; do
 #SBATCH --error=${WORKDIR}/logs/tsfresh_fid_B${BUDGET}_${DIMENSION}D_%j.err
 #SBATCH --time=13:00:00
 #SBATCH --mem=12G
-#SBATCH --partition=c25ms
+#SBATCH --partition=c23ms
 #SBATCH --cpus-per-task=${CPUS}
 
 set -euo pipefail
@@ -39,7 +39,7 @@ module load GCCcore/12.2.0
 module load Python/3.10.8
 source "$ENV_PATH/bin/activate"
 
-python src/select_internal_state_features.py "$INPUT_CSV" \\
+PYTHONPATH="$WORKDIR/src" python -m internal_state_features.select_internal_state_features "$INPUT_CSV" \\
     --dimension "$DIMENSION" \\
     --budget "$BUDGET" \\
     --n-jobs "$CPUS"

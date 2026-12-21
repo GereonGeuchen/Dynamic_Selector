@@ -3,7 +3,7 @@
 
 Example
 -------
-python select_internal_state_features.py \
+PYTHONPATH=src python -m internal_state_features.select_internal_state_features \
     data/dim_40/run_data/internal_state/internal_state_Non-elitist_B1000_40D.csv \
     --budget 500
 
@@ -25,7 +25,7 @@ import numpy as np
 import pandas as pd
 from sklearn.ensemble import RandomForestClassifier
 from tsfresh import extract_features
-from internal_state_imputation import fit_imputation, apply_imputation
+from internal_state_features.internal_state_imputation import fit_imputation, apply_imputation
 
 
 # The ten state channels described in the experiment: step size, summaries of
