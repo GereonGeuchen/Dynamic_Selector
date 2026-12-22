@@ -194,6 +194,21 @@ instances 1--5, while retaining rows for instances 6--7 for evaluation. It
 requires the B1000 Non-elitist internal-state file produced by the standard
 collector.
 
+Parallel tsfresh extraction can return the same features in a different column
+order between runs. Random Forest feature selection depends on the input column
+order even with a fixed random seed. To reproduce an existing experiment, use
+`--feature-order-file` with the original budget-specific imputation CSV, which
+records the feature order used during training. The extraction, imputation
+statistics and feature selection are then recomputed using that order. For
+example, reproduce the dimension-5 features at budget 50 in a separate directory.
+
+```bash
+PYTHONPATH=src python -m internal_state_features.select_internal_state_features \
+  --dimension 5 --budget 50 \
+  --feature-order-file data/dim_5/training_data/internal_state_features/imputation/imputation_B50.csv \
+  --output-dir results_check/features_D5_B50
+```
+
 The available execution modes are:
 
 ```text

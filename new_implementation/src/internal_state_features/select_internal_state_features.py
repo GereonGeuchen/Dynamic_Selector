@@ -244,6 +244,11 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--output-dir", type=Path, default=None)
     parser.add_argument(
+        "--feature-order-file",
+        type=Path,
+        help="CSV containing the original feature column order in its 'feature' column.",
+    )
+    parser.add_argument(
         "--threshold",
         type=float,
         default=2e-3,
@@ -298,6 +303,22 @@ def main() -> None:
         column_sort="evaluations",
         n_jobs=args.n_jobs,
     )
+    # Parallel tsfresh extraction can return features in a different column order.
+    # Restore the historical order when reproducing an experiment, since the
+    # Random Forest's feature selection depends on column order even with a fixed seed.
+    if args.feature_order_file is not None:
+        feature_order = pd.Index(pd.read_csv(args.feature_order_file)["feature"])
+        if not feature_order.is_unique or not features.columns.is_unique:
+            raise ValueError("Feature column names must be unique")
+        missing = feature_order.difference(features.columns)
+        unexpected = features.columns.difference(feature_order)
+        if not missing.empty or not unexpected.empty:
+            raise ValueError(
+                f"Feature order file does not match extracted features. "
+                f"Missing: {missing[:5].tolist()}, unexpected: {unexpected[:5].tolist()}"
+            )
+        features = features.loc[:, feature_order]
+
     invalid = ~np.isfinite(features)
     print(f"Values needing imputation: {invalid.sum().sum()}")
     print(f"Features affected: {invalid.any(axis=0).sum()}")
